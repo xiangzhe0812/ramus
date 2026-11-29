@@ -194,6 +194,19 @@ impl RepoState {
         cx.notify();
     }
 
+    pub fn changes_list_width(&self) -> Option<u32> {
+        self.settings.changes_list_width
+    }
+
+    /// Remembers how wide the user made the Changes list.
+    pub fn set_changes_list_width(&mut self, width: u32, cx: &mut Context<Self>) {
+        if self.settings.changes_list_width != Some(width) {
+            self.settings.changes_list_width = Some(width);
+            self.save_settings("the Changes list width");
+            cx.notify();
+        }
+    }
+
     pub fn last_discard(&self) -> Option<&str> {
         self.last_discard
             .as_ref()

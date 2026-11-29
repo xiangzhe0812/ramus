@@ -6,10 +6,10 @@ use std::{
 
 use git_core::{ChangeKind, DiffOptions, FileChange, FileDiffs};
 use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Render, ScrollStrategy, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, UniformListScrollHandle, Window, div,
-    prelude::FluentBuilder, px, uniform_list,
+    AnyElement, AppContext, Context, CursorStyle, DragMoveEvent, EmptyView, Entity, EventEmitter,
+    FocusHandle, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
+    ScrollStrategy, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, uniform_list,
 };
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 
@@ -79,6 +79,18 @@ pub enum ChangesEvent {
 }
 
 /// The Changes tab: the changed-files list and the diff of the selected file.
+/// The Changes list's width until the user drags the divider.
+const DEFAULT_LIST_WIDTH: f32 = 330.;
+/// Narrower than this and file names become unreadable.
+const MIN_LIST_WIDTH: f32 = 240.;
+/// The diff keeps at least this much when the list is dragged wide.
+const MIN_DIFF_WIDTH: f32 = 320.;
+/// Space around the two panels, and between them, where the divider sits.
+const PANE_GAP: f32 = 12.;
+
+/// What is being dragged while the divider between the list and the diff moves.
+struct DraggedDivider;
+
 pub struct ChangesView {
     repo_state: Entity<RepoState>,
     selected: Option<String>,
@@ -97,6 +109,8 @@ pub struct ChangesView {
     /// Holds keyboard focus while the file list is in use, so arrow keys move through it.
     list_focus: FocusHandle,
     list_scroll: UniformListScrollHandle,
+    /// The Changes list's width, in points, as the user last dragged it.
+    list_width: f32,
     /// What was typed before amending filled the message boxes, to put back afterwards.
     draft: Option<(String, String)>,
     _subscriptions: Vec<Subscription>,
@@ -136,7 +150,7 @@ impl ChangesView {
         ];
 
         Self {
-            repo_state,
+            repo_state: repo_state.clone(),
             selected: None,
             diff: None,
             hide_whitespace: false,
@@ -148,8 +162,25 @@ impl ChangesView {
             line_selection: HashSet::new(),
             list_focus: cx.focus_handle(),
             list_scroll: UniformListScrollHandle::new(),
+            list_width: repo_state
+                .read(cx)
+                .changes_list_width()
+                .map_or(DEFAULT_LIST_WIDTH, |width| width as f32),
             draft: None,
             _subscriptions,
+        }
+    }
+
+    /// Follows the divider while it is dragged, keeping both panels usable.
+    fn drag_divider(&mut self, event: &DragMoveEvent<DraggedDivider>, cx: &mut Context<Self>) {
+        let width = list_width_at(
+            f32::from(event.event.position.x),
+            f32::from(event.bounds.left()),
+            f32::from(event.bounds.size.width),
+        );
+        if width != self.list_width {
+            self.list_width = width;
+            cx.notify();
         }
     }
 
@@ -761,7 +792,7 @@ impl ChangesView {
 }
 
 impl Render for ChangesView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let files: Vec<FileChange> = self
             .repo_state
@@ -950,12 +981,21 @@ impl Render for ChangesView {
             .flex_1()
             .min_h_0()
             .flex()
-            .gap(px(12.))
-            .px(px(12.))
-            .pb(px(12.))
+            .px(px(PANE_GAP))
+            .pb(px(PANE_GAP))
+            .on_drag_move(cx.listener(|this, event, _, cx| this.drag_divider(event, cx)))
+            .on_drop(cx.listener(|this, _: &DraggedDivider, _, cx| {
+                let width = this.list_width as u32;
+                this.repo_state
+                    .update(cx, |state, cx| state.set_changes_list_width(width, cx));
+            }))
             .child(
                 panel(&theme)
-                    .w(px(330.))
+                    .debug_selector(|| "changes-list".into())
+                    // A width dragged on a bigger screen gives way in a smaller window.
+                    .w(px(self
+                        .list_width
+                        .min(widest_list(f32::from(window.viewport_size().width)))))
                     .flex_none()
                     .child(
                         div()
@@ -1091,8 +1131,33 @@ impl Render for ChangesView {
                             ),
                     ),
             )
+            .child(
+                div()
+                    .id("changes-list-divider")
+                    .debug_selector(|| "changes-list-divider".into())
+                    .w(px(PANE_GAP))
+                    .flex_none()
+                    .cursor(CursorStyle::ResizeLeftRight)
+                    .on_drag(DraggedDivider, |_, _, _, cx| cx.new(|_| EmptyView)),
+            )
             .child(panel(&theme).flex_1().min_w_0().child(detail))
     }
+}
+
+/// The list width that puts the divider under `pointer_x`, in whole points, kept between
+/// the narrowest readable list and the narrowest usable diff. `container_left` and
+/// `container_width` are those of the area holding both panels.
+fn list_width_at(pointer_x: f32, container_left: f32, container_width: f32) -> f32 {
+    let under_pointer = pointer_x - container_left - PANE_GAP - PANE_GAP / 2.;
+    under_pointer
+        .round()
+        .clamp(MIN_LIST_WIDTH, widest_list(container_width))
+}
+
+/// The widest the list may be in an area `container_width` wide and still leave the diff
+/// its room.
+fn widest_list(container_width: f32) -> f32 {
+    (container_width - 3. * PANE_GAP - MIN_DIFF_WIDTH).max(MIN_LIST_WIDTH)
 }
 
 /// What the commit boxes hold after the last commit is undone. `typed` is what the boxes
@@ -1205,5 +1270,126 @@ mod tests {
     #[test]
     fn a_top_level_file_has_no_directory() {
         assert_eq!(split_path("Cargo.toml"), ("Cargo.toml", ""));
+    }
+}
+
+#[cfg(test)]
+mod resize_tests {
+    use std::fs;
+
+    use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
+    use tempfile::TempDir;
+
+    use super::{ChangesView, DEFAULT_LIST_WIDTH, MIN_DIFF_WIDTH, MIN_LIST_WIDTH, PANE_GAP};
+    use crate::{repo_state::RepoState, settings::Settings, testutil::git, theme::Theme};
+
+    /// The Changes view over a repository with one changed file, its settings saved to
+    /// `settings.json` in `dir`.
+    fn changes_view<'a>(
+        cx: &'a mut TestAppContext,
+        dir: &TempDir,
+        settings: Settings,
+    ) -> &'a mut VisualTestContext {
+        let repo = dir.path().join("repo");
+        fs::create_dir(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        fs::write(repo.join("a.txt"), "a\n").unwrap();
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_global(Theme::dark());
+        });
+        let settings_path = dir.path().join("settings.json");
+        let state = cx.new(|_| RepoState::with_settings(settings, Some(settings_path)));
+        state.update(cx, |state, cx| state.open(repo, cx));
+        cx.run_until_parked();
+        let (_, cx) = cx.add_window_view(|window, cx| ChangesView::new(state, window, cx));
+        cx.run_until_parked();
+        cx
+    }
+
+    fn list_width(cx: &mut VisualTestContext) -> f32 {
+        f32::from(
+            cx.debug_bounds("changes-list")
+                .expect("the list is drawn")
+                .size
+                .width,
+        )
+    }
+
+    /// Drags the divider between the list and the diff sideways by `by` points.
+    fn drag_divider(cx: &mut VisualTestContext, by: f32) {
+        let start = cx
+            .debug_bounds("changes-list-divider")
+            .expect("the divider is drawn")
+            .center();
+        let end = point(start.x + px(by), start.y);
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(
+            point(start.x + px(by / 2.), start.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    async fn dragging_the_divider_widens_the_list_and_remembers_the_width(cx: &mut TestAppContext) {
+        let dir = TempDir::new().unwrap();
+        let cx = changes_view(cx, &dir, Settings::default());
+        assert_eq!(list_width(cx), DEFAULT_LIST_WIDTH);
+
+        drag_divider(cx, 100.);
+
+        assert_eq!(list_width(cx), DEFAULT_LIST_WIDTH + 100.);
+        let saved = Settings::load(&dir.path().join("settings.json"));
+        assert_eq!(
+            saved.changes_list_width,
+            Some((DEFAULT_LIST_WIDTH + 100.) as u32)
+        );
+    }
+
+    #[gpui::test]
+    async fn the_list_stops_at_its_narrowest_width(cx: &mut TestAppContext) {
+        let dir = TempDir::new().unwrap();
+        let cx = changes_view(cx, &dir, Settings::default());
+
+        drag_divider(cx, -300.);
+
+        assert_eq!(list_width(cx), MIN_LIST_WIDTH);
+    }
+
+    #[gpui::test]
+    async fn the_list_opens_at_the_remembered_width(cx: &mut TestAppContext) {
+        let dir = TempDir::new().unwrap();
+        let settings = Settings {
+            changes_list_width: Some(500),
+            ..Settings::default()
+        };
+
+        let cx = changes_view(cx, &dir, settings);
+
+        assert_eq!(list_width(cx), 500.);
+    }
+
+    #[gpui::test]
+    async fn a_remembered_width_too_wide_for_the_window_leaves_the_diff_its_room(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = TempDir::new().unwrap();
+        let settings = Settings {
+            changes_list_width: Some(5000),
+            ..Settings::default()
+        };
+
+        let cx = changes_view(cx, &dir, settings);
+
+        let window_width = f32::from(cx.update(|window, _| window.viewport_size().width));
+        assert_eq!(
+            list_width(cx),
+            window_width - 3. * PANE_GAP - MIN_DIFF_WIDTH
+        );
     }
 }

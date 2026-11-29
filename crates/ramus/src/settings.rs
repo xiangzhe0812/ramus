@@ -20,6 +20,21 @@ pub struct Settings {
     pub repositories: Vec<RecentRepository>,
     /// Light or dark, or whatever macOS is using.
     pub appearance: Appearance,
+    /// How wide the user dragged the Changes list, in points; unset means the default.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "whole_number_or_none"
+    )]
+    pub changes_list_width: Option<u32>,
+}
+
+/// Reads a whole number, and anything else as unset, so an odd value never costs the user
+/// the rest of their settings.
+fn whole_number_or_none<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<u32>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_u64().and_then(|number| u32::try_from(number).ok()))
 }
 
 /// The theme the user picked from the palette.
@@ -182,6 +197,36 @@ mod tests {
         assert_eq!(Settings::load(&path).appearance, Appearance::Light);
         let saved = fs::read_to_string(&path).unwrap();
         assert!(saved.contains(r#""appearance": "light""#), "{saved}");
+    }
+
+    #[test]
+    fn the_changes_list_width_round_trips() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("settings.json");
+        let settings = Settings {
+            changes_list_width: Some(420),
+            ..Settings::default()
+        };
+
+        settings.save(&path).unwrap();
+
+        assert_eq!(Settings::load(&path).changes_list_width, Some(420));
+    }
+
+    #[test]
+    fn a_changes_list_width_that_is_not_a_whole_number_is_ignored_and_keeps_the_rest() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{"appearance": "light", "changes_list_width": "wide"}"#,
+        )
+        .unwrap();
+
+        let settings = Settings::load(&path);
+
+        assert_eq!(settings.changes_list_width, None);
+        assert_eq!(settings.appearance, Appearance::Light);
     }
 
     #[test]
