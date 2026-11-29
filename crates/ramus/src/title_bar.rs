@@ -7,14 +7,14 @@ use gpui::{
 
 use crate::{
     actions::{
-        AddRemote, NewBranchHere, ToggleBranches, TogglePalette, ToggleRepositories,
+        AddRemote, NewBranchHere, ShowUpdate, ToggleBranches, TogglePalette, ToggleRepositories,
         ToggleWorktrees,
     },
     pull_requests::{Checks, PrLink, PullRequestState},
     repo_state::{RepoState, SyncKind},
     theme::{MONO_FONT, TITLE_BAR_HEIGHT, Theme},
     ui::icon,
-    update_check::{UpdateCheck, release_page},
+    update_check::UpdateCheck,
 };
 
 /// The views the window can show.
@@ -422,7 +422,7 @@ impl Render for TitleBar {
                 )
             })
             .children(update.map(|version| {
-                // Opens the release's page; installing stays in the user's hands.
+                // Shows how to install it; installing stays in the user's hands.
                 div()
                     .id("update")
                     .h(px(theme.metrics.control_height))
@@ -436,7 +436,7 @@ impl Render for TitleBar {
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, keep_click)
-                    .on_click(move |_, _, cx| cx.open_url(&release_page(version)))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowUpdate), cx))
                     .child(format!("Update · {version}"))
             }))
             .child(

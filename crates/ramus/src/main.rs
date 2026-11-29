@@ -30,6 +30,7 @@ mod theme;
 mod title_bar;
 mod ui;
 mod update_check;
+mod update_dialog;
 mod welcome;
 mod workspace;
 mod worktree_popover;

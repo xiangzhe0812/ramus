@@ -19,6 +19,7 @@ actions!(
         CloneRepository,
         ShowAccounts,
         AddRemote,
-        NewBranchHere
+        NewBranchHere,
+        ShowUpdate
     ]
 );

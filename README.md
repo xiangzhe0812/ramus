@@ -42,8 +42,9 @@ repository is allowed to run on your machine.
   one regardless, choose "Appearance: Light", "Appearance: Dark" or "Appearance: Match macOS"
   in the command palette; the choice is remembered.
 - **Update notice:** once a day Ramus asks GitHub for the latest release, and when it is newer
-  an "Update · vX.Y.Z" pill appears in the title bar; clicking it opens the release page. Ramus
-  never downloads or installs anything itself.
+  an "Update · vX.Y.Z" pill appears in the title bar. Clicking it shows the install command
+  (see [Install](#install)) with a Copy button and a link to the release notes. Ramus never
+  downloads or installs anything itself.
 
 Not built yet: rebase.
 
@@ -85,14 +86,22 @@ itself uses your normal credential helpers and `ssh-agent`.
 
 ## Install
 
-Download the latest `Ramus-<version>-arm64.dmg` from the
-[Releases](https://github.com/xiangzhe0812/ramus/releases) page (Apple Silicon, macOS 13 or
-later), open it and drag **Ramus** onto **Applications**. Each release lists a SHA-256
-checksum file next to the disk image.
+Ramus runs on Apple Silicon Macs with macOS 13 or later. To install it, or to update to the
+latest release, run this in Terminal (quit Ramus first when updating):
 
-The app is signed with an ad-hoc signature, not an Apple Developer ID, and is not notarized,
-so macOS shows "Ramus can't be opened" the first time. Open it with **right-click → Open**
-(or System Settings → Privacy & Security → **Open Anyway**). You only do this once.
+```sh
+curl -fsSL https://raw.githubusercontent.com/xiangzhe0812/ramus/main/packaging/macos/install.sh | sh
+```
+
+The [script](packaging/macos/install.sh) downloads the latest release's disk image, checks it
+against the release's SHA-256 checksum and copies **Ramus** into **Applications**.
+
+The app has an ad-hoc signature, not an Apple Developer ID, and is not notarized. A copy
+installed with the command above opens normally, because macOS only checks apps that a browser
+marked as downloaded. If you'd rather download `Ramus-<version>-arm64.dmg` from the
+[Releases](https://github.com/xiangzhe0812/ramus/releases) page yourself, macOS shows "Ramus
+can't be opened" the first time you open it, and again after every update. Allow it in System
+Settings → Privacy & Security → **Open Anyway**.
 
 ## Building
 
