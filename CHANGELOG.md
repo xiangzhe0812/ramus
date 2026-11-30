@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/xiangzhe0812/ramus/compare/v0.5.1...v0.6.0) (2026-11-30)
+
+
+### New
+
+* drag the divider to resize the Changes list; the width is remembered ([#19](https://github.com/xiangzhe0812/ramus/issues/19)) ([2285061](https://github.com/xiangzhe0812/ramus/commit/2285061bbc6a2eeac48150e3ba1d7b7ca7452c36))
+* install and update with one Terminal command, so macOS stops blocking each new version ([#20](https://github.com/xiangzhe0812/ramus/issues/20)) ([cb4a817](https://github.com/xiangzhe0812/ramus/commit/cb4a817e604ec15d152afb540ee3a9f387650f8f))
+
 ## [0.5.1](https://github.com/xiangzhe0812/ramus/compare/v0.5.0...v0.5.1) (2026-11-27)
 
 
