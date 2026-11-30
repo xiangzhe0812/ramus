@@ -15,7 +15,7 @@ use crate::{
     pull_requests::{Checks, PrLink, PullRequestState},
     repo_state::{RepoState, SyncKind},
     theme::{MONO_FONT, TITLE_BAR_HEIGHT, Theme},
-    ui::{Tone, icon, status_tag},
+    ui::{Button, Tone, icon, status_tag},
     update_check::UpdateCheck,
 };
 
@@ -375,101 +375,43 @@ impl Render for TitleBar {
                 // Fetching is routine, so it stays quiet; pulling, pushing or publishing
                 // means something is waiting and gets the bright button.
                 let waiting = kind != SyncKind::Fetch;
-                div()
-                    .id("sync")
-                    .h(px(theme.metrics.control_height))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(theme.metrics.radius_md))
-                    .when(waiting, |b| {
-                        b.bg(theme.accent)
-                            .text_color(theme.accent_text)
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                    })
-                    .when(!waiting, |b| {
-                        b.border_1()
-                            .border_color(theme.border)
-                            .bg(theme.surface)
-                            .text_color(theme.text)
-                            .hover(|b| b.bg(theme.surface_selected))
-                    })
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, keep_click)
+                Button::new("sync", action.label, &theme)
+                    .when(waiting, |button| button.primary())
+                    .count(action.count)
+                    .stops_window_drag()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.repo_state.update(cx, |state, cx| state.sync(kind, cx))
-                    }))
-                    .child(action.label)
-                    .children(action.count.map(|count| {
-                        div()
-                            .px(px(7.))
-                            .rounded(px(theme.metrics.radius_md))
-                            .text_size(px(theme.metrics.text_xs))
-                            .bg(theme.accent_chip)
-                            .child(count.to_string())
                     }))
             }))
             .when(detached && !running, |bar| {
                 // New commits here would be unreachable once HEAD moves on.
                 bar.child(
-                    div()
-                        .id("branch-here")
-                        .h(px(theme.metrics.control_height))
-                        .px(px(12.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(theme.metrics.radius_md))
-                        .bg(theme.accent)
-                        .text_color(theme.accent_text)
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .cursor_pointer()
-                        .on_mouse_down(MouseButton::Left, keep_click)
+                    Button::new("branch-here", "Create branch here…", &theme)
+                        .primary()
+                        .stops_window_drag()
                         .on_click(cx.listener(|_, _, window, cx| {
                             window.dispatch_action(Box::new(NewBranchHere), cx)
-                        }))
-                        .child("Create branch here…"),
+                        })),
                 )
             })
             .when(local_only && has_commits && !running, |bar| {
                 bar.child(
-                    div()
-                        .id("add-remote")
-                        .h(px(theme.metrics.control_height))
-                        .px(px(12.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(theme.metrics.radius_md))
-                        // The same as the sync button, whose place it takes in a local-only
-                        // repository.
-                        .bg(theme.accent)
-                        .text_color(theme.accent_text)
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .cursor_pointer()
-                        .on_mouse_down(MouseButton::Left, keep_click)
+                    // The same as the sync button, whose place it takes in a local-only
+                    // repository.
+                    Button::new("add-remote", "Add remote…", &theme)
+                        .primary()
+                        .stops_window_drag()
                         .on_click(cx.listener(|_, _, window, cx| {
                             window.dispatch_action(Box::new(AddRemote), cx)
-                        }))
-                        .child("Add remote…"),
+                        })),
                 )
             })
             .children(update.map(|version| {
                 // Shows how to install it; installing stays in the user's hands.
-                div()
-                    .id("update")
-                    .h(px(theme.metrics.control_height))
-                    .px(px(12.))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .rounded(px(theme.metrics.radius_md))
-                    .bg(theme.accent)
-                    .text_color(theme.accent_text)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, keep_click)
+                Button::new("update", format!("Update · {version}"), &theme)
+                    .primary()
+                    .stops_window_drag()
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowUpdate), cx))
-                    .child(format!("Update · {version}"))
             }))
             .child(
                 div()

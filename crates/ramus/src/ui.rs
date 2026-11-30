@@ -43,11 +43,16 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
 
 /// How a button looks: the one main action of a place, an ordinary one, or one that
 /// throws work away.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum ButtonStyle {
     Primary,
     Outline,
     Danger,
+    /// Outlined in a notice's own colour, so it belongs to that notice.
+    Tinted {
+        border: Rgba,
+        hover: Rgba,
+    },
 }
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -62,6 +67,8 @@ pub struct Button {
     busy: bool,
     confirming: bool,
     full_width: bool,
+    count: Option<u32>,
+    stops_window_drag: bool,
     selector: Option<&'static str>,
     on_click: Option<ClickHandler>,
     theme: Theme,
@@ -81,6 +88,8 @@ impl Button {
             busy: false,
             confirming: false,
             full_width: false,
+            count: None,
+            stops_window_drag: false,
             selector: None,
             on_click: None,
             theme: theme.clone(),
@@ -96,6 +105,13 @@ impl Button {
     /// An action that throws work away, in red.
     pub fn danger(mut self) -> Self {
         self.style = ButtonStyle::Danger;
+        self
+    }
+
+    /// Outlined in `border`, filling with `hover` under the pointer: for a button inside a
+    /// coloured notice.
+    pub fn tinted(mut self, border: Rgba, hover: Rgba) -> Self {
+        self.style = ButtonStyle::Tinted { border, hover };
         self
     }
 
@@ -123,6 +139,18 @@ impl Button {
         self
     }
 
+    /// A small count after the label, such as the commits waiting to be pushed.
+    pub fn count(mut self, count: Option<u32>) -> Self {
+        self.count = count;
+        self
+    }
+
+    /// For a button in the title bar: pressing it must not start dragging the window.
+    pub fn stops_window_drag(mut self) -> Self {
+        self.stops_window_drag = true;
+        self
+    }
+
     /// The name tests find the button by.
     pub fn debug_selector(mut self, selector: &'static str) -> Self {
         self.selector = Some(selector);
@@ -147,6 +175,7 @@ impl RenderOnce for Button {
             (ButtonStyle::Primary, false) => (Some(theme.accent), theme.accent_text, None),
             (ButtonStyle::Primary, true) => (Some(theme.pill_active), theme.text_muted, None),
             (ButtonStyle::Outline, false) => (None, theme.text, Some(theme.border)),
+            (ButtonStyle::Tinted { border, .. }, false) => (None, theme.text, Some(border)),
             (ButtonStyle::Danger, false) => (
                 self.confirming.then_some(theme.error_background),
                 theme.error_text,
@@ -158,6 +187,7 @@ impl RenderOnce for Button {
             ButtonStyle::Primary => theme.accent_hover,
             ButtonStyle::Outline => theme.surface_selected,
             ButtonStyle::Danger => theme.error_background,
+            ButtonStyle::Tinted { hover, .. } => hover,
         };
         div()
             .id(self.id)
@@ -183,6 +213,19 @@ impl RenderOnce for Button {
                 button.child(Spinner::new().small().color(text.into()))
             })
             .child(div().truncate().child(self.label))
+            .when_some(self.count, |button, count| {
+                button.child(
+                    div()
+                        .px(px(7.))
+                        .rounded(px(theme.metrics.radius_md))
+                        .text_size(px(theme.metrics.text_xs))
+                        .bg(theme.accent_chip)
+                        .child(count.to_string()),
+                )
+            })
+            .when(self.stops_window_drag, |button| {
+                button.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            })
             .when(enabled, |button| {
                 button
                     .cursor_pointer()
@@ -313,7 +356,10 @@ mod tests {
 mod button_tests {
     use std::{cell::Cell, rc::Rc};
 
-    use gpui::{Context, IntoElement, ParentElement, Render, Styled, TestAppContext, Window, div};
+    use gpui::{
+        Context, InteractiveElement, IntoElement, ParentElement, Render, Styled, TestAppContext,
+        Window, div,
+    };
 
     use super::Button;
     use crate::theme::Theme;
@@ -369,5 +415,43 @@ mod button_tests {
     #[gpui::test]
     fn a_busy_button_ignores_clicks(cx: &mut TestAppContext) {
         assert_eq!(clicks_after_one_click(false, true, cx), 0);
+    }
+
+    /// A title bar holding one button; it counts the presses that reach it.
+    struct TitleBarWithButton {
+        presses: Rc<Cell<usize>>,
+    }
+
+    impl Render for TitleBarWithButton {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let presses = self.presses.clone();
+            div()
+                .size_full()
+                .on_mouse_down(gpui::MouseButton::Left, move |_, _, _| {
+                    presses.set(presses.get() + 1)
+                })
+                .child(
+                    Button::new("in-title-bar", "Go", cx.global::<Theme>())
+                        .debug_selector("in-title-bar")
+                        .stops_window_drag(),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn pressing_a_title_bar_button_does_not_reach_the_bar_behind_it(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::dark()));
+        let presses = Rc::new(Cell::new(0));
+        let (_, cx) = cx.add_window_view({
+            let presses = presses.clone();
+            move |_, _| TitleBarWithButton { presses }
+        });
+        let bounds = cx
+            .debug_bounds("in-title-bar")
+            .expect("the button is drawn");
+
+        cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+
+        assert_eq!(presses.get(), 0, "the bar would have started a window drag");
     }
 }

@@ -3,7 +3,7 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, ease_out_quint, prelude::FluentBuilder, px,
+    Styled, Window, div, ease_out_quint, prelude::FluentBuilder, px,
 };
 
 use git_core::FailureKind;
@@ -703,18 +703,7 @@ impl Workspace {
         let open = self.error_details_open && present.has_details;
 
         let outline = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.error_border)
-                .cursor_pointer()
-                .hover(|b| b.bg(theme.error_border))
-                .child(label)
+            Button::new(id, label, theme).tinted(theme.error_border, theme.error_border)
         };
 
         Some(
@@ -756,11 +745,8 @@ impl Workspace {
                         )
                         .when(offer_fix, |row| {
                             row.child(
-                                outline("pull-then-push", "Pull, then push")
-                                    .bg(theme.accent)
-                                    .border_color(theme.accent)
-                                    .text_color(theme.accent_text)
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                Button::new("pull-then-push", "Pull, then push", theme)
+                                    .primary()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.repo_state
                                             .update(cx, |state, cx| state.pull_then_push(cx));
@@ -841,21 +827,12 @@ impl Workspace {
                 .child(icon("triangle-alert", 16., theme.modified.text))
                 .child(div().flex_1().min_w_0().truncate().child(text))
                 .child(
-                    div()
-                        .id("abort-operation")
-                        .h(px(theme.metrics.control_height))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(theme.metrics.radius_md))
-                        .border_1()
-                        .border_color(theme.modified.text)
-                        .cursor_pointer()
+                    Button::new("abort-operation", abort_label(progress.kind), theme)
+                        .tinted(theme.modified.text, theme.modified.background)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.repo_state
                                 .update(cx, |state, cx| state.abort_operation(cx));
-                        }))
-                        .child(abort_label(progress.kind)),
+                        })),
                 ),
         )
     }
