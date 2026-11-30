@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0](https://github.com/xiangzhe0812/ramus/compare/v0.7.0...v0.8.0) (2026-11-30)
+
+
+### New
+
+* resize History's file list, shared buttons in the title bar, light-theme key caps, and dialogs that fade out ([#30](https://github.com/xiangzhe0812/ramus/issues/30)) ([dc37f0b](https://github.com/xiangzhe0812/ramus/commit/dc37f0bfe2e9901e438e744b14079569be5a8c8a))
+
+
+### Look and feel
+
+* a calmer title bar and tidier Stashes list ([#25](https://github.com/xiangzhe0812/ramus/issues/25)) ([1b17b54](https://github.com/xiangzhe0812/ramus/commit/1b17b54c6d73e9846a2d166dec0251a839ecd278))
+* a sliding tab underline, fade-in dialogs and a dotted Welcome background ([#27](https://github.com/xiangzhe0812/ramus/issues/27)) ([223e061](https://github.com/xiangzhe0812/ramus/commit/223e0617c5f45055ef4eb7ae6c4c63805ec39889))
+* key caps, coloured status tags, tinted notices, skeleton loading and busy states ([#26](https://github.com/xiangzhe0812/ramus/issues/26)) ([00e86e4](https://github.com/xiangzhe0812/ramus/commit/00e86e4c4e9bcbb185fdaaeb440daecc52a296c9))
+* one shared Button, so disabled and busy buttons look and behave the same everywhere ([#28](https://github.com/xiangzhe0812/ramus/issues/28)) ([1ce456a](https://github.com/xiangzhe0812/ramus/commit/1ce456a61a1f11c1c07dcd5c5e53dcf7efd021aa))
+
 ## [0.7.0](https://github.com/xiangzhe0812/ramus/compare/v0.6.0...v0.7.0) (2026-11-30)
 
 
