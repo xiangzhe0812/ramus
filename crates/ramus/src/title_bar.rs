@@ -1,9 +1,11 @@
 use git_core::{Head, RepoStatus};
 use gpui::{
-    App, Context, Entity, EventEmitter, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription,
-    Window, div, prelude::FluentBuilder, px,
+    App, Context, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px,
 };
+
+use gpui_component::tooltip::Tooltip;
 
 use crate::{
     actions::{
@@ -17,25 +19,10 @@ use crate::{
     update_check::UpdateCheck,
 };
 
-/// The views the window can show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tab {
-    Changes,
-    History,
-    Stashes,
-    Worktrees,
-}
-
-/// The user clicked a tab.
-pub struct TabRequested(pub Tab);
-
-impl EventEmitter<TabRequested> for TitleBar {}
-
 pub struct TitleBar {
     repo_state: Entity<RepoState>,
     update_check: Entity<UpdateCheck>,
     pull_requests: Entity<PullRequestState>,
-    tab: Tab,
     _observe: Vec<Subscription>,
 }
 
@@ -55,14 +42,8 @@ impl TitleBar {
             repo_state,
             update_check,
             pull_requests,
-            tab: Tab::Changes,
             _observe,
         }
-    }
-
-    pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        self.tab = tab;
-        cx.notify();
     }
 }
 
@@ -119,18 +100,22 @@ const TRAFFIC_LIGHTS_WIDTH: f32 = 64.;
 /// Where the traffic lights sit: inset from the left, centred on the bar.
 pub const TRAFFIC_LIGHTS_POSITION: (f32, f32) = (16., 14.);
 const PILL_GAP: f32 = 8.;
-/// The repository and worktree pills are exactly this wide, so the pills after them, and
-/// the lists that hang under those, stay put however long a name is. The branch pill is
-/// at least this wide.
+/// The repository and worktree halves of the location pill are exactly these widths, so
+/// what follows them, and the lists that hang under them, stay put however long a name is.
+const REPO_SEGMENT_WIDTH: f32 = 170.;
+const WORKTREE_SEGMENT_WIDTH: f32 = 190.;
+/// The `›` between the repository and the worktree.
+const SEPARATOR_WIDTH: f32 = 12.;
+/// The branch pill is at least this wide.
 const PILL_WIDTH: f32 = 200.;
 /// Where a popover hanging under a title-bar pill starts: just below the bar.
 pub const POPOVER_TOP: f32 = TITLE_BAR_HEIGHT + 4.;
-/// Where the repository pill starts, for the list that hangs under it.
+/// Where the repository half starts, for the list that hangs under it.
 pub const REPO_PILL_LEFT: f32 = BAR_PADDING + TRAFFIC_LIGHTS_WIDTH;
-/// Where the worktree pill starts, for the list that hangs under it.
-pub const WORKTREE_PILL_LEFT: f32 = REPO_PILL_LEFT + PILL_WIDTH + PILL_GAP;
+/// Where the worktree half starts, for the list that hangs under it.
+pub const WORKTREE_PILL_LEFT: f32 = REPO_PILL_LEFT + REPO_SEGMENT_WIDTH + SEPARATOR_WIDTH;
 /// Where the branch pill starts, for the list that hangs under it.
-pub const BRANCH_PILL_LEFT: f32 = WORKTREE_PILL_LEFT + PILL_WIDTH + PILL_GAP;
+pub const BRANCH_PILL_LEFT: f32 = WORKTREE_PILL_LEFT + WORKTREE_SEGMENT_WIDTH + PILL_GAP;
 
 fn pill(theme: &Theme) -> gpui::Div {
     div()
@@ -217,51 +202,94 @@ impl Render for TitleBar {
                 }
             })
             .child(
-                pill(&theme)
-                    .id("repo-pill")
-                    .max_w(px(PILL_WIDTH))
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, keep_click)
-                    .hover(|style| style.bg(theme.surface_selected))
-                    .on_click(cx.listener(|_, _, window, cx| {
-                        window.dispatch_action(Box::new(ToggleRepositories), cx)
-                    }))
-                    .child(icon("repository", 16., theme.text_muted))
+                // Where you are: the repository, then which of its checkouts is open.
+                div()
+                    .h(px(theme.metrics.control_height))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .rounded(px(theme.metrics.radius_md))
+                    .border_1()
+                    .border_color(theme.border)
+                    .bg(theme.surface)
+                    .overflow_hidden()
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .child(repo_name),
+                            .id("repo-pill")
+                            .w(px(REPO_SEGMENT_WIDTH))
+                            .h_full()
+                            .px(px(10.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, keep_click)
+                            .hover(|style| style.bg(theme.surface_selected))
+                            .on_click(cx.listener(|_, _, window, cx| {
+                                window.dispatch_action(Box::new(ToggleRepositories), cx)
+                            }))
+                            .child(icon("repository", 14., theme.text_muted))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(repo_name),
+                            )
+                            .when(local_only, |pill| {
+                                pill.child(
+                                    div()
+                                        .flex_none()
+                                        .px(px(6.))
+                                        .rounded(px(theme.metrics.radius_sm))
+                                        .bg(theme.pill_active)
+                                        .text_size(px(theme.metrics.text_xs))
+                                        .text_color(theme.text_muted)
+                                        .child("Local"),
+                                )
+                            }),
                     )
-                    .when(local_only, |pill| {
-                        pill.child(
-                            div()
-                                .flex_none()
-                                .px(px(8.))
-                                .py(px(2.))
-                                .rounded(px(theme.metrics.radius_md))
-                                .bg(theme.pill_active)
-                                .text_size(px(theme.metrics.text_xs))
-                                .text_color(theme.text_muted)
-                                .child("Local only"),
-                        )
-                    }),
+                    .children(worktree_name.map(|name| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .h_full()
+                            .child(
+                                div()
+                                    .w(px(SEPARATOR_WIDTH))
+                                    .flex()
+                                    .justify_center()
+                                    .text_color(theme.text_muted)
+                                    .child("›"),
+                            )
+                            .child(
+                                div()
+                                    .id("worktree-pill")
+                                    .w(px(WORKTREE_SEGMENT_WIDTH))
+                                    .h_full()
+                                    .px(px(10.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .cursor_pointer()
+                                    .on_mouse_down(MouseButton::Left, keep_click)
+                                    .hover(|style| style.bg(theme.surface_selected))
+                                    .on_click(cx.listener(|_, _, window, cx| {
+                                        window.dispatch_action(Box::new(ToggleWorktrees), cx)
+                                    }))
+                                    .child(icon("worktree", 14., theme.text_muted))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_color(theme.text_muted)
+                                            .child(name),
+                                    ),
+                            )
+                    })),
             )
-            .children(worktree_name.map(|name| {
-                pill(&theme)
-                    .id("worktree-pill")
-                    .max_w(px(PILL_WIDTH))
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, keep_click)
-                    .hover(|style| style.bg(theme.surface_selected))
-                    .on_click(cx.listener(|_, _, window, cx| {
-                        window.dispatch_action(Box::new(ToggleWorktrees), cx)
-                    }))
-                    .child(icon("worktree", 16., theme.text_muted))
-                    .child(div().flex_1().min_w_0().truncate().child(name))
-            }))
             .children(branch_label.map(|label| {
                 let pill = pill(&theme)
                     .id("branch-pill")
@@ -454,73 +482,24 @@ impl Render for TitleBar {
             .child(
                 div()
                     .id("palette-button")
-                    .h(px(theme.metrics.control_height))
-                    .px(px(10.))
+                    .size(px(theme.metrics.control_height))
                     .flex()
+                    .flex_none()
                     .items_center()
-                    .gap(px(8.))
+                    .justify_center()
                     .rounded(px(theme.metrics.radius_md))
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.surface)
-                    .text_color(theme.text_muted)
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, keep_click)
                     .hover(|b| b.bg(theme.surface_selected))
+                    .tooltip(|window, cx| {
+                        Tooltip::new("Search commands")
+                            .action(&TogglePalette, None)
+                            .build(window, cx)
+                    })
                     .on_click(cx.listener(|_, _, window, cx| {
                         window.dispatch_action(Box::new(TogglePalette), cx)
                     }))
-                    .child(icon("search", 14., theme.text_muted))
-                    .child("Search")
-                    .child(
-                        div()
-                            .font_family(MONO_FONT)
-                            .text_size(px(theme.metrics.text_xs))
-                            .child("⌘ K"),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .p(px(3.))
-                    .gap(px(2.))
-                    .rounded(px(theme.metrics.radius_md))
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.surface)
-                    .children(
-                        [
-                            (Tab::Changes, "Changes"),
-                            (Tab::History, "History"),
-                            (Tab::Stashes, "Stashes"),
-                            (Tab::Worktrees, "Worktrees"),
-                        ]
-                        .map(|(tab, label)| {
-                            let active = self.tab == tab;
-                            div()
-                                .id(label)
-                                .h(px(theme.metrics.control_height - 8.))
-                                .px(px(12.))
-                                .flex()
-                                .items_center()
-                                .rounded(px(theme.metrics.radius_sm))
-                                .cursor_pointer()
-                                .on_mouse_down(MouseButton::Left, keep_click)
-                                .when(active, |pill| {
-                                    pill.bg(theme.pill_active)
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                })
-                                .when(!active, |pill| {
-                                    pill.text_color(theme.text_muted)
-                                        .font_weight(gpui::FontWeight::MEDIUM)
-                                        .hover(|pill| pill.bg(theme.surface_selected))
-                                })
-                                .on_click(
-                                    cx.listener(move |_, _, _, cx| cx.emit(TabRequested(tab))),
-                                )
-                                .child(label)
-                        }),
-                    ),
+                    .child(icon("search", 16., theme.text_muted)),
             )
     }
 }

@@ -24,6 +24,7 @@ mod secrets;
 mod settings;
 mod stash_view;
 mod syntax;
+mod tab_bar;
 #[cfg(test)]
 mod testutil;
 mod theme;

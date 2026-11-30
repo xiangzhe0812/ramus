@@ -30,11 +30,9 @@ use crate::{
     repository_popover::RepositoryPopover,
     settings::Appearance,
     stash_view::StashView,
+    tab_bar::{Tab, tab_row},
     theme::{MONO_FONT, Theme, UI_FONT},
-    title_bar::{
-        BRANCH_PILL_LEFT, POPOVER_TOP, REPO_PILL_LEFT, Tab, TabRequested, TitleBar,
-        WORKTREE_PILL_LEFT,
-    },
+    title_bar::{BRANCH_PILL_LEFT, POPOVER_TOP, REPO_PILL_LEFT, TitleBar, WORKTREE_PILL_LEFT},
     update_check::UpdateCheck,
     update_dialog::UpdateDialog,
     welcome::Welcome,
@@ -150,10 +148,6 @@ impl Workspace {
                 cx,
             )
         });
-        cx.subscribe(&title_bar, |this, _, event: &TabRequested, cx| {
-            this.show(event.0, cx)
-        })
-        .detach();
         cx.subscribe_in(
             &changes,
             window,
@@ -189,7 +183,6 @@ impl Workspace {
 
     fn show(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
-        self.title_bar.update(cx, |bar, cx| bar.set_tab(tab, cx));
         cx.notify();
     }
 
@@ -1033,6 +1026,9 @@ impl Render for Workspace {
             .children(self.operation_banner(&theme, cx))
             .children(self.error_banner(&theme, cx))
             .children(self.undo_banner(&theme, cx))
+            .when(self.repo_state.read(cx).repo().is_some(), |workspace| {
+                workspace.child(tab_row(self.tab, &theme))
+            })
             .child(body)
             .child(self.status_bar(&theme, cx))
             .children(modal)
@@ -1173,6 +1169,20 @@ mod tests {
                 assert_eq!(name(&workspace, cx), "none", "escape closes {second}");
             }
         }
+    }
+
+    #[gpui::test]
+    fn clicking_a_tab_under_the_title_bar_shows_that_view(cx: &mut TestAppContext) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (workspace, cx) = open(cx, dir.path());
+        let history = cx
+            .debug_bounds("tab-History")
+            .expect("the History tab is drawn");
+
+        cx.simulate_click(history.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+
+        assert_eq!(workspace.read_with(cx, |w, _| w.tab), Tab::History);
     }
 
     #[gpui::test]
