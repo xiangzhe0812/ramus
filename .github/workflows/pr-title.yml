@@ -8,7 +8,8 @@ name: PR title
 #   feat:  a new feature          → next minor release
 #   fix:   a bug fix              → next patch release
 #   perf:  faster, same behaviour → next patch release
-#   docs: ci: build: chore: refactor: style: test: revert:  → no release by themselves
+#   style: how the app looks      → next patch release
+#   docs: ci: build: chore: refactor: test: revert:  → no release by themselves
 on:
   pull_request:
     types: [opened, edited, reopened, synchronize]

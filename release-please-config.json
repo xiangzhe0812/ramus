@@ -8,6 +8,7 @@
     {"type": "feat", "section": "New"},
     {"type": "fix", "section": "Fixes"},
     {"type": "perf", "section": "Faster"},
+    {"type": "style", "section": "Look and feel"},
     {"type": "revert", "section": "Reverted"}
   ],
   "packages": {
