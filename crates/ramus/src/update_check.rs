@@ -1,5 +1,6 @@
 //! Finding out whether a newer Ramus release is out, so the title bar can say so. Only a
-//! version number is read; nothing is downloaded or installed.
+//! version number is read; nothing is downloaded or installed. The user installs it with
+//! [`INSTALL_COMMAND`].
 
 use std::{
     fmt,
@@ -13,6 +14,10 @@ use crate::github::{Endpoints, agent, describe};
 
 /// Where releases are published, and where the user goes to download one.
 const RELEASES_PAGE: &str = "https://github.com/xiangzhe0812/ramus/releases/tag";
+/// Installs or updates Ramus from the latest release, in Terminal. It downloads with curl,
+/// which doesn't mark the app as "from the internet", so macOS doesn't stop it on launch
+/// the way it stops a copy downloaded in a browser. The same command is in the README.
+pub const INSTALL_COMMAND: &str = "curl -fsSL https://raw.githubusercontent.com/xiangzhe0812/ramus/main/packaging/macos/install.sh | sh";
 /// GitHub's newest published release; drafts and pre-releases are left out.
 const LATEST_RELEASE_PATH: &str = "/repos/xiangzhe0812/ramus/releases/latest";
 
@@ -83,6 +88,11 @@ impl UpdateCheck {
     /// The newer release, if one is out.
     pub fn available(&self) -> Option<Version> {
         self.available
+    }
+
+    #[cfg(test)]
+    pub fn set_available(&mut self, version: Option<Version>) {
+        self.available = version;
     }
 }
 
@@ -354,6 +364,33 @@ mod tests {
         ] {
             assert_eq!(newer_release(tag, current), None, "{tag}");
         }
+    }
+
+    /// Where the install command fetches the repository's files from.
+    const RAW_MAIN: &str = "https://raw.githubusercontent.com/xiangzhe0812/ramus/main/";
+
+    #[test]
+    fn the_install_command_runs_the_script_in_this_repository() {
+        let script = INSTALL_COMMAND
+            .split_whitespace()
+            .find_map(|word| word.strip_prefix(RAW_MAIN))
+            .expect("the command downloads a file from the repository's main branch");
+        let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+
+        assert!(
+            checkout.join(script).is_file(),
+            "{script} is not in the repository"
+        );
+    }
+
+    #[test]
+    fn the_readme_shows_the_same_install_command() {
+        let readme = include_str!("../../../README.md");
+
+        assert!(
+            readme.contains(INSTALL_COMMAND),
+            "README.md has a different command"
+        );
     }
 
     #[test]

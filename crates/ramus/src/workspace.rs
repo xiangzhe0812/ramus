@@ -11,8 +11,8 @@ use crate::{
     accounts_view::AccountsView,
     actions::{
         AddRemote, CloneRepository, DiscardSelected, NewBranchHere, OpenRepository, ShowAccounts,
-        ShowChanges, ShowHistory, ShowStashes, ShowWorktrees, ToggleBranches, TogglePalette,
-        ToggleRepositories, ToggleWorktrees,
+        ShowChanges, ShowHistory, ShowStashes, ShowUpdate, ShowWorktrees, ToggleBranches,
+        TogglePalette, ToggleRepositories, ToggleWorktrees,
     },
     add_remote_dialog::AddRemoteDialog,
     branch_popover::BranchPopover,
@@ -36,6 +36,7 @@ use crate::{
         WORKTREE_PILL_LEFT,
     },
     update_check::UpdateCheck,
+    update_dialog::UpdateDialog,
     welcome::Welcome,
     worktree_popover::WorktreePopover,
     worktrees_view::WorktreesView,
@@ -62,6 +63,7 @@ enum Modal {
     Clone(Entity<CloneDialog>),
     Accounts(Entity<AccountsView>),
     AddRemote(Entity<AddRemoteDialog>),
+    Update(Entity<UpdateDialog>),
 }
 
 pub struct Workspace {
@@ -79,6 +81,8 @@ pub struct Workspace {
     accounts: Entity<AccountsState>,
     /// The current branch's pull request on GitHub.
     pull_requests: Entity<PullRequestState>,
+    /// Whether a newer release is out, for the update dialog.
+    update_check: Entity<UpdateCheck>,
     error_details_open: bool,
     /// Files the user asked to discard, waiting for them to confirm.
     pending_discard: Option<Vec<git_core::FileChange>>,
@@ -138,8 +142,14 @@ impl Workspace {
                 cx,
             )
         });
-        let title_bar =
-            cx.new(|cx| TitleBar::new(repo_state.clone(), update_check, pull_requests.clone(), cx));
+        let title_bar = cx.new(|cx| {
+            TitleBar::new(
+                repo_state.clone(),
+                update_check.clone(),
+                pull_requests.clone(),
+                cx,
+            )
+        });
         cx.subscribe(&title_bar, |this, _, event: &TabRequested, cx| {
             this.show(event.0, cx)
         })
@@ -169,6 +179,7 @@ impl Workspace {
             modal: None,
             accounts,
             pull_requests,
+            update_check,
             error_details_open: false,
             pending_discard: None,
             repo_state,
@@ -394,6 +405,20 @@ impl Workspace {
         let view = cx.new(|cx| AccountsView::new(self.accounts.clone(), window, cx));
         self.close_on_dismiss(&view, window, cx);
         self.show_modal(Modal::Accounts(view), cx);
+    }
+
+    /// How to install the newer release, when there is one.
+    fn open_update(&mut self, _: &ShowUpdate, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(version) = self.update_check.read(cx).available() else {
+            return;
+        };
+        if matches!(self.modal, Some(Modal::Update(_))) {
+            return;
+        }
+        self.close_modal(window, cx);
+        let dialog = cx.new(|cx| UpdateDialog::new(version, window, cx));
+        self.close_on_dismiss(&dialog, window, cx);
+        self.show_modal(Modal::Update(dialog), cx);
     }
 
     fn open_clone(&mut self, _: &CloneRepository, window: &mut Window, cx: &mut Context<Self>) {
@@ -626,6 +651,12 @@ impl Workspace {
                 "add-remote-backdrop",
                 120.,
                 false,
+                dialog.clone().into_any_element(),
+            ),
+            Modal::Update(dialog) => scrim(
+                "update-backdrop",
+                120.,
+                true,
                 dialog.clone().into_any_element(),
             ),
         }
@@ -972,6 +1003,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_palette))
             .on_action(cx.listener(Self::open_clone))
             .on_action(cx.listener(Self::open_accounts))
+            .on_action(cx.listener(Self::open_update))
             .on_action(cx.listener(Self::open_add_remote))
             .on_action(cx.listener(Self::new_branch_here))
             .on_action(cx.listener(Self::discard_selected))
@@ -1021,6 +1053,7 @@ impl Workspace {
             Some(Modal::Clone(_)) => "clone",
             Some(Modal::Accounts(_)) => "accounts",
             Some(Modal::AddRemote(_)) => "add-remote",
+            Some(Modal::Update(_)) => "update",
         }
     }
 }
@@ -1032,7 +1065,7 @@ mod tests {
     use gpui::{Action, TestAppContext, VisualTestContext};
 
     use super::*;
-    use crate::{secrets::MemoryStore, settings::Appearance, testutil};
+    use crate::{secrets::MemoryStore, settings::Appearance, testutil, update_check::Version};
 
     /// A workspace over a real repository, with an in-memory account store, so nothing
     /// here can reach the user's keychain.
@@ -1106,7 +1139,12 @@ mod tests {
 
         // Every overlay opened over every other one: only the newest may remain.
         type Opener = fn(&mut VisualTestContext);
-        let openers: [(&str, Opener); 7] = [
+        workspace.update(cx, |w, cx| {
+            w.update_check.update(cx, |check, _| {
+                check.set_available(Version::parse_tag("v99.0.0"))
+            })
+        });
+        let openers: [(&str, Opener); 8] = [
             ("clone", |cx| show(cx, CloneRepository)),
             ("repositories", |cx| show(cx, ToggleRepositories)),
             ("branches", |cx| show(cx, ToggleBranches)),
@@ -1114,6 +1152,7 @@ mod tests {
             ("accounts", |cx| show(cx, ShowAccounts)),
             ("palette", |cx| show(cx, TogglePalette)),
             ("add-remote", |cx| show(cx, AddRemote)),
+            ("update", |cx| show(cx, ShowUpdate)),
         ];
         for (first, open_first) in &openers {
             for (second, open_second) in &openers {
@@ -1134,6 +1173,16 @@ mod tests {
                 assert_eq!(name(&workspace, cx), "none", "escape closes {second}");
             }
         }
+    }
+
+    #[gpui::test]
+    fn there_is_no_update_dialog_without_a_newer_release(cx: &mut TestAppContext) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (workspace, cx) = open(cx, dir.path());
+
+        show(cx, ShowUpdate);
+
+        assert_eq!(name(&workspace, cx), "none");
     }
 
     #[gpui::test]
