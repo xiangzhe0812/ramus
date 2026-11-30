@@ -19,6 +19,7 @@ use crate::{
     diff_rows::HunkControls,
     diff_view::{DiffContent, DiffInteraction, diff_body, message},
     graph::{Graph, GraphRow},
+    pane_split::{DraggedDivider, ListPane, ListWidth, PANE_GAP},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
     ui::panel,
@@ -48,6 +49,7 @@ enum Row {
 /// The History tab: the commits on this branch, and what the selected one changed.
 pub struct HistoryView {
     repo_state: Entity<RepoState>,
+    list_width: ListWidth,
     filter: Entity<InputState>,
     commits: Vec<CommitInfo>,
     unpushed: HashSet<String>,
@@ -246,6 +248,7 @@ impl HistoryView {
             }),
         ];
         let mut this = Self {
+            list_width: ListWidth::new(ListPane::History, &repo_state, cx),
             repo_state,
             filter,
             commits: Vec::new(),
@@ -911,7 +914,7 @@ impl HistoryView {
 }
 
 impl Render for HistoryView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let filter = self.filter.read(cx).value().to_string();
         let rows = rows_for(&self.commits, &filter, self.has_more);
@@ -994,12 +997,20 @@ impl Render for HistoryView {
             .flex_1()
             .min_h_0()
             .flex()
-            .gap(px(12.))
-            .px(px(12.))
-            .pb(px(12.))
+            .px(px(PANE_GAP))
+            .pb(px(PANE_GAP))
+            .on_drag_move(cx.listener(|this, event, _, cx| {
+                if this.list_width.follow(event) {
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|this, _: &DraggedDivider, _, cx| {
+                this.list_width.save(&this.repo_state, cx);
+            }))
             .child(
                 panel(&theme)
-                    .w(px(360.))
+                    .debug_selector(|| "history-list".into())
+                    .w(self.list_width.shown(window))
                     .flex_none()
                     .child(
                         div()
@@ -1015,6 +1026,7 @@ impl Render for HistoryView {
                     )
                     .child(list),
             )
+            .child(self.list_width.divider())
             .child(
                 panel(&theme)
                     .flex_1()
