@@ -5,7 +5,10 @@ use std::{
     time::Duration,
 };
 
-use crate::settings::{self, Appearance, RecentRepository, Settings};
+use crate::{
+    pane_split::ListPane,
+    settings::{self, Appearance, RecentRepository, Settings},
+};
 
 use git_core::{
     Branch, BranchKind, BranchList, CancelToken, CommitInfo, DiffHunk, DiscardBackup, FileChange,
@@ -194,16 +197,31 @@ impl RepoState {
         cx.notify();
     }
 
-    pub fn changes_list_width(&self) -> Option<u32> {
-        self.settings.changes_list_width
+    pub fn list_width(&self, pane: ListPane) -> Option<u32> {
+        match pane {
+            ListPane::Changes => self.settings.changes_list_width,
+            ListPane::History => self.settings.history_list_width,
+            ListPane::Stashes => self.settings.stashes_list_width,
+            ListPane::Worktrees => self.settings.worktrees_list_width,
+        }
     }
 
-    /// Remembers how wide the user made the Changes list.
-    pub fn set_changes_list_width(&mut self, width: u32, cx: &mut Context<Self>) {
-        if self.settings.changes_list_width != Some(width) {
-            self.settings.changes_list_width = Some(width);
-            self.save_settings("the Changes list width");
+    /// Remembers how wide the user made a tab's list.
+    pub fn set_list_width(&mut self, pane: ListPane, width: u32, cx: &mut Context<Self>) {
+        let setting = self.list_width_setting(pane);
+        if *setting != Some(width) {
+            *setting = Some(width);
+            self.save_settings("a list width");
             cx.notify();
+        }
+    }
+
+    fn list_width_setting(&mut self, pane: ListPane) -> &mut Option<u32> {
+        match pane {
+            ListPane::Changes => &mut self.settings.changes_list_width,
+            ListPane::History => &mut self.settings.history_list_width,
+            ListPane::Stashes => &mut self.settings.stashes_list_width,
+            ListPane::Worktrees => &mut self.settings.worktrees_list_width,
         }
     }
 

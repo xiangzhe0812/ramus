@@ -26,6 +26,24 @@ pub struct Settings {
         deserialize_with = "whole_number_or_none"
     )]
     pub changes_list_width: Option<u32>,
+    /// The same for the History list.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "whole_number_or_none"
+    )]
+    pub history_list_width: Option<u32>,
+    /// The same for the Stashes list.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "whole_number_or_none"
+    )]
+    pub stashes_list_width: Option<u32>,
+    /// The same for the Worktrees list.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "whole_number_or_none"
+    )]
+    pub worktrees_list_width: Option<u32>,
 }
 
 /// Reads a whole number, and anything else as unset, so an odd value never costs the user

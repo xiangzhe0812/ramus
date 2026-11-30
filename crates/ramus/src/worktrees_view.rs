@@ -10,6 +10,7 @@ use gpui_component::input::{Input, InputEvent, InputState};
 
 use crate::{
     diff_view::message,
+    pane_split::{DraggedDivider, ListPane, ListWidth, PANE_GAP},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
     ui::{abbreviate_home, panel},
@@ -19,6 +20,7 @@ use crate::{
 /// a new branch, and removing one.
 pub struct WorktreesView {
     repo_state: Entity<RepoState>,
+    list_width: ListWidth,
     branch: Entity<InputState>,
     /// The worktree being looked at, by folder.
     selected: Option<PathBuf>,
@@ -78,6 +80,7 @@ impl WorktreesView {
             ),
         ];
         let mut this = Self {
+            list_width: ListWidth::new(ListPane::Worktrees, &repo_state, cx),
             repo_state,
             branch,
             selected: None,
@@ -388,7 +391,7 @@ impl WorktreesView {
 }
 
 impl Render for WorktreesView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let state = self.repo_state.read(cx);
         let has_repo = state.repo().is_some();
@@ -481,12 +484,20 @@ impl Render for WorktreesView {
             .flex_1()
             .min_h_0()
             .flex()
-            .gap(px(12.))
-            .px(px(12.))
-            .pb(px(12.))
+            .px(px(PANE_GAP))
+            .pb(px(PANE_GAP))
+            .on_drag_move(cx.listener(|this, event, _, cx| {
+                if this.list_width.follow(event) {
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(|this, _: &DraggedDivider, _, cx| {
+                this.list_width.save(&this.repo_state, cx);
+            }))
             .child(
                 panel(&theme)
-                    .w(px(360.))
+                    .debug_selector(|| "worktrees-list".into())
+                    .w(self.list_width.shown(window))
                     .flex_none()
                     .child(
                         div()
@@ -552,6 +563,7 @@ impl Render for WorktreesView {
                             ),
                     ),
             )
+            .child(self.list_width.divider())
             .child(panel(&theme).flex_1().min_w_0().child(detail))
     }
 }
