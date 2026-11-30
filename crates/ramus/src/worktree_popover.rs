@@ -12,7 +12,7 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use crate::{
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::icon,
+    ui::{Tone, icon, status_tag},
 };
 
 /// One line of the list: a section title or a worktree (an index into the shown ones).
@@ -143,19 +143,6 @@ impl WorktreePopover {
         // A worktree whose folder is gone can't be opened, and none can while git is
         // busy; such rows are dimmed and not clickable.
         let can_pick = !worktree.missing && !state.is_busy();
-        let note = |text: &'static str| {
-            div()
-                .flex_none()
-                .px(px(8.))
-                .h(px(20.))
-                .flex()
-                .items_center()
-                .rounded_full()
-                .bg(theme.pill_active)
-                .text_size(px(theme.metrics.text_xs))
-                .text_color(theme.text_muted)
-                .child(text)
-        };
         div()
             .id(("worktree", ix))
             .w_full()
@@ -191,8 +178,12 @@ impl WorktreePopover {
                     .truncate()
                     .child(SharedString::from(folder_name(worktree))),
             )
-            .when(worktree.missing, |row| row.child(note("Folder missing")))
-            .when(worktree.locked, |row| row.child(note("Locked")))
+            .when(worktree.missing, |row| {
+                row.child(status_tag("Folder missing", Tone::Bad, theme))
+            })
+            .when(worktree.locked, |row| {
+                row.child(status_tag("Locked", Tone::Caution, theme))
+            })
             .child(
                 div()
                     .flex_shrink(1.)

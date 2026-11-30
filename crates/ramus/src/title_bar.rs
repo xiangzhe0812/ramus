@@ -5,7 +5,7 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 
-use gpui_component::tooltip::Tooltip;
+use gpui_component::{Sizable, spinner::Spinner, tooltip::Tooltip};
 
 use crate::{
     actions::{
@@ -15,7 +15,7 @@ use crate::{
     pull_requests::{Checks, PrLink, PullRequestState},
     repo_state::{RepoState, SyncKind},
     theme::{MONO_FONT, TITLE_BAR_HEIGHT, Theme},
-    ui::icon,
+    ui::{Tone, icon, status_tag},
     update_check::UpdateCheck,
 };
 
@@ -238,16 +238,7 @@ impl Render for TitleBar {
                                     .child(repo_name),
                             )
                             .when(local_only, |pill| {
-                                pill.child(
-                                    div()
-                                        .flex_none()
-                                        .px(px(6.))
-                                        .rounded(px(theme.metrics.radius_sm))
-                                        .bg(theme.pill_active)
-                                        .text_size(px(theme.metrics.text_xs))
-                                        .text_color(theme.text_muted)
-                                        .child("Local"),
-                                )
+                                pill.child(status_tag("Local", Tone::Neutral, &theme))
                             }),
                     )
                     .children(worktree_name.map(|name| {
@@ -369,6 +360,7 @@ impl Render for TitleBar {
                         this.repo_state
                             .update(cx, |state, cx| state.cancel_sync(cx))
                     }))
+                    .child(Spinner::new().small().color(theme.text_muted.into()))
                     .child(div().flex_1().child(label))
                     .child(
                         div()

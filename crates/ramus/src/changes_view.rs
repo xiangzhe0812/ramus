@@ -13,6 +13,8 @@ use gpui::{
 };
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 
+use gpui_component::{Sizable, spinner::Spinner};
+
 use crate::{
     actions::{SelectNextFile, SelectPreviousFile, ToggleSelectedFile},
     diff_rows::{HunkAction, HunkControls, LineRef},
@@ -21,7 +23,7 @@ use crate::{
     repo_state::{RepoEvent, RepoState, SyncKind},
     theme::{Badge, MONO_FONT, Theme},
     title_bar::{SyncAction, primary_sync},
-    ui::panel,
+    ui::{Tone, panel, status_tag},
 };
 
 /// How much of a file (or of all files) is staged for the next commit.
@@ -81,6 +83,8 @@ pub enum ChangesEvent {
 
 /// The Changes tab: the changed-files list and the diff of the selected file.
 pub struct ChangesView {
+    /// Commit was clicked and git is still running it, so the button says so.
+    committing: bool,
     repo_state: Entity<RepoState>,
     selected: Option<String>,
     diff: Option<LoadedDiff>,
@@ -139,6 +143,7 @@ impl ChangesView {
         ];
 
         Self {
+            committing: false,
             repo_state: repo_state.clone(),
             selected: None,
             diff: None,
@@ -319,6 +324,8 @@ impl ChangesView {
                 state.commit(summary, description, cx)
             }
         });
+        self.committing = self.repo_state.read(cx).is_busy();
+        cx.notify();
     }
 
     /// Stages the file if anything in it is unstaged, otherwise unstages it.
@@ -364,6 +371,9 @@ impl ChangesView {
 
     /// Status changed: keep the selection if its file is still changed, and re-read its diff.
     fn repo_changed(&mut self, cx: &mut Context<Self>) {
+        if !self.repo_state.read(cx).is_busy() {
+            self.committing = false;
+        }
         let still_changed = self.selected.as_ref().is_some_and(|path| {
             self.repo_state
                 .read(cx)
@@ -806,7 +816,14 @@ impl Render for ChangesView {
                         status.branch.upstream.is_some() && status.branch.ahead == 0,
                     )
                 });
-        let commit_label = if !trusted {
+        let commit_label = if self.committing {
+            if amending {
+                "Amending…"
+            } else {
+                "Committing…"
+            }
+            .to_owned()
+        } else if !trusted {
             "Trust this repository to commit".to_owned()
         } else if amending {
             match staged_count {
@@ -993,19 +1010,11 @@ impl Render for ChangesView {
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .child("Changes"),
                             )
-                            .child(
-                                div()
-                                    .px(px(9.))
-                                    .rounded(px(theme.metrics.radius_md))
-                                    .bg(theme.pill_active)
-                                    .text_size(px(theme.metrics.text_sm))
-                                    .text_color(theme.text_muted)
-                                    .child(if count == 0 {
+                            .child(status_tag(if count == 0 {
                                         "0 files".to_owned()
                                     } else {
                                         format!("{staged_count} of {count} included")
-                                    }),
-                            ),
+                                    }, Tone::Neutral, &theme)),
                     )
                     .child(
                         div()
@@ -1096,8 +1105,21 @@ impl Render for ChangesView {
                                             .cursor_pointer()
                                             .on_click(cx.listener(|this, _, _, cx| this.commit(cx)))
                                     })
-                                    .when(!can_commit, |button| {
+                                    .when(!can_commit && !self.committing, |button| {
                                         button.bg(theme.pill_active).text_color(theme.text_muted)
+                                    })
+                                    // Stays bright while it works, with a spinner, as the
+                                    // click is being acted on.
+                                    .when(self.committing, |button| {
+                                        button
+                                            .gap(px(8.))
+                                            .bg(theme.accent)
+                                            .text_color(theme.accent_text)
+                                            .child(
+                                                Spinner::new()
+                                                    .small()
+                                                    .color(theme.accent_text.into()),
+                                            )
                                     })
                                     .child(commit_label),
                             ),
@@ -1218,5 +1240,59 @@ mod tests {
     #[test]
     fn a_top_level_file_has_no_directory() {
         assert_eq!(split_path("Cargo.toml"), ("Cargo.toml", ""));
+    }
+}
+
+#[cfg(test)]
+mod commit_tests {
+    use std::fs;
+
+    use gpui::{AppContext, TestAppContext};
+    use tempfile::TempDir;
+
+    use super::ChangesView;
+    use crate::{repo_state::RepoState, testutil::git, theme::Theme};
+
+    #[gpui::test]
+    async fn commit_says_it_is_committing_until_the_commit_lands(cx: &mut TestAppContext) {
+        let dir = TempDir::new().unwrap();
+        let repo = dir.path();
+        git(repo, &["init", "-q", "-b", "main"]);
+        git(repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        fs::write(repo.join("a.txt"), "a\n").unwrap();
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_global(Theme::dark());
+        });
+        let state = cx.new(|_| RepoState::default());
+        state.update(cx, |state, cx| state.open(repo.to_owned(), cx));
+        cx.run_until_parked();
+        state.update(cx, |state, cx| {
+            state.trust(cx);
+            state.stage(vec!["a.txt".into()], cx);
+        });
+        cx.run_until_parked();
+        let (view, cx) = cx.add_window_view({
+            let state = state.clone();
+            move |window, cx| ChangesView::new(state, window, cx)
+        });
+        view.update_in(cx, |view, window, cx| {
+            view.summary
+                .update(cx, |input, cx| input.set_value("Add a", window, cx));
+        });
+
+        view.update(cx, |view, cx| view.commit(cx));
+
+        assert!(
+            view.read_with(cx, |view, _| view.committing),
+            "while git runs"
+        );
+        cx.run_until_parked();
+        assert!(
+            !view.read_with(cx, |view, _| view.committing),
+            "once it has finished"
+        );
+        let left = state.read_with(cx, |state, _| state.status().unwrap().files.len());
+        assert_eq!(left, 0, "a.txt was committed");
     }
 }

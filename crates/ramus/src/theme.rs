@@ -78,6 +78,8 @@ pub struct Theme {
     pub deleted: Badge,
     pub renamed: Badge,
     pub conflicted: Badge,
+    /// Notices that are neither good nor bad news, such as "Discarded changes to…".
+    pub info: Badge,
     pub diff_added_background: Rgba,
     pub diff_added_sign: Rgba,
     pub diff_added_text: Rgba,
@@ -163,6 +165,7 @@ impl Theme {
             deleted: badge(0x40242a, 0xf59aa2),
             renamed: badge(0x1b2a45, 0x9bc0ff),
             conflicted: badge(0x40242a, 0xf59aa2),
+            info: badge(0x172435, 0x8fb8f5),
             diff_added_background: rgba(0x4cc38a21),
             diff_added_sign: rgb(0x4cc38a),
             diff_added_text: rgb(0xe1f5ea),
@@ -216,6 +219,7 @@ impl Theme {
             deleted: badge(0xfbe1e3, 0xb4303c),
             renamed: badge(0xe0eafc, 0x2557b0),
             conflicted: badge(0xfbe1e3, 0xb4303c),
+            info: badge(0xe6eefb, 0x2557b0),
             diff_added_background: rgba(0x2ea04326),
             diff_added_sign: rgb(0x1f8a4c),
             diff_added_text: rgb(0x14321f),
@@ -356,6 +360,7 @@ mod tests {
                 ("added", theme.added),
                 ("deleted", theme.deleted),
                 ("renamed", theme.renamed),
+                ("info", theme.info),
                 ("conflicted", theme.conflicted),
             ] {
                 pairs.push((name, badge.text, badge.background));

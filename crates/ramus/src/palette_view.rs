@@ -12,6 +12,7 @@ use crate::{
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
     title_bar::primary_sync,
+    ui::key_cap,
 };
 
 /// The palette closing because the user picked something to run.
@@ -207,7 +208,7 @@ impl Render for PaletteView {
                             .when(entry.is_branch(), |label| label.font_family(MONO_FONT))
                             .child(SharedString::from(entry.label.clone())),
                     )
-                    .children(entry.shortcut.map(|keys| key_chip(keys, &theme)))
+                    .children(entry.shortcut.map(key_cap))
                     .when(entry.is_branch(), |row| {
                         row.child(
                             div()
@@ -257,7 +258,7 @@ impl Render for PaletteView {
                             Input::new(&self.query).aria_label("Search commands and branches"),
                         ),
                     )
-                    .child(key_chip("Esc", &theme)),
+                    .child(key_cap("escape")),
             )
             .child(list)
             .child(
@@ -276,19 +277,6 @@ impl Render for PaletteView {
                     .child("Enter to run"),
             )
     }
-}
-
-fn key_chip(keys: &'static str, theme: &Theme) -> impl IntoElement {
-    div()
-        .px(px(6.))
-        .py(px(2.))
-        .border_1()
-        .border_color(theme.border)
-        .rounded(px(theme.metrics.radius_sm))
-        .font_family(MONO_FONT)
-        .text_size(px(theme.metrics.text_xs))
-        .text_color(theme.text_muted)
-        .child(keys)
 }
 
 #[cfg(test)]

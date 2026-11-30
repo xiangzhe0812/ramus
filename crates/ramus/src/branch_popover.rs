@@ -12,7 +12,7 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use crate::{
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::icon,
+    ui::{icon, skeleton_rows},
 };
 
 /// One line of the list: a section title or a branch (an index into the shown branches).
@@ -435,14 +435,7 @@ impl Render for BranchPopover {
         let loaded = self.repo_state.read(cx).branches().cloned();
 
         let body: AnyElement = match loaded {
-            None => div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme.text_muted)
-                .child("Loading branches…")
-                .into_any_element(),
+            None => skeleton_rows(5),
             Some(list) => {
                 let (shown, rows) = rows_for(&list.local, &list.remote_only, &filter);
                 if rows.is_empty() {

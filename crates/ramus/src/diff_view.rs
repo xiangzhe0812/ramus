@@ -298,7 +298,7 @@ pub fn diff_body(
     interaction: DiffInteraction,
 ) -> AnyElement {
     match content {
-        None => message(theme, "Loading diff…"),
+        None => crate::ui::loading("Loading diff…", theme),
         Some(DiffContent::Binary) => message(theme, "Binary file not shown"),
         Some(DiffContent::Empty) => message(
             theme,

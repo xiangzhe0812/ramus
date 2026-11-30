@@ -193,7 +193,7 @@ impl CloneDialog {
                     .child("Sign in to GitHub to pick from your repositories")
                     .into_any_element();
             }
-            Listing::Loading => return note("Loading your repositories…"),
+            Listing::Loading => return crate::ui::loading("Loading your repositories…", theme),
             Listing::Failed => return note("Couldn't load your repositories"),
             Listing::Loaded(repos) if repos.is_empty() => {
                 return note("No public repositories on your GitHub account");

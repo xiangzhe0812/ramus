@@ -11,10 +11,12 @@ repository = "https://github.com/xiangzhe0812/ramus"
 [workspace.dependencies]
 # GPUI is not published as a stable crate. gpui-component pins the `gpui-pre` snapshot
 # crates, so we use the same snapshot to keep a single copy of GPUI in the build.
-# Upgrade gpui, gpui_platform and gpui-component together.
+# Upgrade gpui, gpui_platform, gpui-component and gpui-kit-assets together.
 gpui = { package = "gpui-pre", version = "=0.3.11" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["font-kit"] }
 gpui-component = "0.9.0"
+# The icons gpui-component draws (spinner, alerts). Same version as gpui-component.
+gpui-kit-assets = "=0.9.0"
 libc = "0.2"
 git-core = { path = "crates/git-core" }
 

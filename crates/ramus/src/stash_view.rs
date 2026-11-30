@@ -13,7 +13,7 @@ use crate::{
     pane_split::{DraggedDivider, ListPane, ListWidth, PANE_GAP},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::panel,
+    ui::{Tone, panel, skeleton_rows, status_tag},
 };
 
 /// The Stashes tab: work set aside, and what is in each stash.
@@ -474,7 +474,7 @@ impl Render for StashView {
         let list: AnyElement = if !has_repo {
             message(&theme, "No repository open")
         } else if !loaded {
-            message(&theme, "Loading stashes…")
+            skeleton_rows(6)
         } else if stashes.is_empty() {
             message(&theme, "No stashes yet")
         } else {
@@ -582,16 +582,7 @@ impl Render for StashView {
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .child("Stashes"),
                             )
-                            .child(
-                                div()
-                                    .px(px(9.))
-                                    .py(px(2.))
-                                    .rounded(px(theme.metrics.radius_md))
-                                    .bg(theme.pill_active)
-                                    .text_size(px(theme.metrics.text_sm))
-                                    .text_color(theme.text_muted)
-                                    .child(stashes.len().to_string()),
-                            ),
+                            .child(status_tag(stashes.len().to_string(), Tone::Neutral, &theme)),
                     )
                     .child(list)
                     .child(

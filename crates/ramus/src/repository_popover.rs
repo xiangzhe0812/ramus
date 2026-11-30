@@ -16,7 +16,7 @@ use crate::{
     repo_state::RepoState,
     settings::RecentRepository,
     theme::{MONO_FONT, Theme},
-    ui::icon,
+    ui::{icon, key_cap},
 };
 
 /// The repository switcher: a filter, the remembered repositories, then Add and Clone.
@@ -236,12 +236,7 @@ impl RepositoryPopover {
             }))
             .child(icon(icon_name, 14., theme.text_muted))
             .child(div().flex_1().child(label))
-            .child(
-                div()
-                    .text_size(px(theme.metrics.text_xs))
-                    .text_color(theme.text_muted)
-                    .child(shortcut),
-            )
+            .child(key_cap(shortcut))
     }
 }
 
@@ -322,7 +317,7 @@ impl Render for RepositoryPopover {
                         "add-local-repository",
                         "repository",
                         "Add local repository…",
-                        "⌘ O",
+                        "cmd-o",
                         Box::new(OpenRepository),
                         &theme,
                         cx,
@@ -331,7 +326,7 @@ impl Render for RepositoryPopover {
                         "clone-repository",
                         "clone",
                         "Clone repository…",
-                        "⇧ ⌘ O",
+                        "cmd-shift-o",
                         Box::new(CloneRepository),
                         &theme,
                         cx,
