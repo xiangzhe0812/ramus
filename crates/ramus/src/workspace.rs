@@ -1,9 +1,9 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, ease_out_quint, prelude::FluentBuilder, px,
+    Styled, Task, Window, div, ease_out_quint, prelude::FluentBuilder, px,
 };
 
 use git_core::FailureKind;
@@ -71,6 +71,8 @@ enum Modal {
 
 /// How long a dialog or popover takes to appear.
 const APPEAR_DURATION: Duration = Duration::from_millis(180);
+/// How long a closed dialog or popover takes to fade away.
+const DISAPPEAR_DURATION: Duration = Duration::from_millis(120);
 /// How far a dialog or popover rises as it appears.
 const APPEAR_RISE: f32 = 6.;
 
@@ -104,6 +106,10 @@ pub struct Workspace {
     welcome: Entity<Welcome>,
     /// The one overlay that can be open (branches, palette, Clone, Accounts, Add remote).
     modal: Option<Modal>,
+    /// The overlay just closed, still fading out, and when it closed.
+    closing: Option<(Modal, Instant)>,
+    /// Drops the faded-out overlay once it is gone.
+    _closing_cleanup: Option<Task<()>>,
     accounts: Entity<AccountsState>,
     /// The current branch's pull request on GitHub.
     pull_requests: Entity<PullRequestState>,
@@ -199,6 +205,8 @@ impl Workspace {
             tab: Tab::Changes,
             welcome: cx.new(|_| Welcome),
             modal: None,
+            closing: None,
+            _closing_cleanup: None,
             accounts,
             pull_requests,
             update_check,
@@ -343,6 +351,17 @@ impl Workspace {
                 self.accounts.update(cx, |accounts, cx| accounts.cancel(cx));
             }
             window.focus(&self.focus_handle, cx);
+            if !cx.reduce_motion() {
+                self.closing = Some((modal, cx.background_executor().now()));
+                self._closing_cleanup = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(DISAPPEAR_DURATION).await;
+                    this.update(cx, |this, cx| {
+                        this.closing = None;
+                        cx.notify();
+                    })
+                    .ok();
+                }));
+            }
             cx.notify();
         }
     }
@@ -351,6 +370,8 @@ impl Workspace {
     /// building the new view, because closing hands focus back to the workspace and would
     /// take it from the new view's input.
     fn show_modal(&mut self, modal: Modal, cx: &mut Context<Self>) {
+        self.closing = None;
+        self._closing_cleanup = None;
         self.modal = Some(modal);
         cx.notify();
     }
@@ -703,18 +724,7 @@ impl Workspace {
         let open = self.error_details_open && present.has_details;
 
         let outline = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.error_border)
-                .cursor_pointer()
-                .hover(|b| b.bg(theme.error_border))
-                .child(label)
+            Button::new(id, label, theme).tinted(theme.error_border, theme.error_border)
         };
 
         Some(
@@ -756,11 +766,8 @@ impl Workspace {
                         )
                         .when(offer_fix, |row| {
                             row.child(
-                                outline("pull-then-push", "Pull, then push")
-                                    .bg(theme.accent)
-                                    .border_color(theme.accent)
-                                    .text_color(theme.accent_text)
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                Button::new("pull-then-push", "Pull, then push", theme)
+                                    .primary()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.repo_state
                                             .update(cx, |state, cx| state.pull_then_push(cx));
@@ -841,21 +848,12 @@ impl Workspace {
                 .child(icon("triangle-alert", 16., theme.modified.text))
                 .child(div().flex_1().min_w_0().truncate().child(text))
                 .child(
-                    div()
-                        .id("abort-operation")
-                        .h(px(theme.metrics.control_height))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(theme.metrics.radius_md))
-                        .border_1()
-                        .border_color(theme.modified.text)
-                        .cursor_pointer()
+                    Button::new("abort-operation", abort_label(progress.kind), theme)
+                        .tinted(theme.modified.text, theme.modified.background)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.repo_state
                                 .update(cx, |state, cx| state.abort_operation(cx));
-                        }))
-                        .child(abort_label(progress.kind)),
+                        })),
                 ),
         )
     }
@@ -958,7 +956,7 @@ impl Focusable for Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let has_repo = self.repo_state.read(cx).repo().is_some();
 
@@ -993,10 +991,25 @@ impl Render for Workspace {
                 .into_any_element()
         };
 
-        let modal = self
-            .modal
-            .as_ref()
-            .map(|modal| self.modal_layer(modal, &theme, cx));
+        let modal = match (&self.modal, &self.closing) {
+            (Some(modal), _) => Some(self.modal_layer(modal, &theme, cx)),
+            (None, Some((modal, closed_at))) => {
+                let faded = (cx.background_executor().now() - *closed_at).as_secs_f32()
+                    / DISAPPEAR_DURATION.as_secs_f32();
+                (faded < 1.).then(|| {
+                    window.request_animation_frame();
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .opacity(1. - faded)
+                        .child(self.modal_layer(modal, &theme, cx))
+                        // A closed overlay takes no clicks while it fades.
+                        .child(div().absolute().inset_0().occlude())
+                        .into_any_element()
+                })
+            }
+            (None, None) => None,
+        };
 
         div()
             .key_context("Workspace")
@@ -1218,6 +1231,29 @@ mod tests {
         assert!(appearing.top() > settled.top(), "it starts a little lower");
         let landed = cx.debug_bounds("about-version").expect("About is open");
         assert_eq!(landed.top(), settled.top());
+    }
+
+    #[gpui::test]
+    fn a_closed_dialog_fades_out_before_it_is_gone(cx: &mut TestAppContext) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (workspace, cx) = open(cx, dir.path());
+        show(cx, ShowAbout);
+
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        assert_eq!(name(&workspace, cx), "none", "closed at once");
+        assert!(
+            cx.debug_bounds("about-version").is_some(),
+            "still drawn while it fades"
+        );
+        cx.executor().advance_clock(DISAPPEAR_DURATION * 2);
+        cx.run_until_parked();
+        cx.update(|window, _| window.refresh());
+        assert!(
+            cx.debug_bounds("about-version").is_none(),
+            "gone once faded"
+        );
     }
 
     #[gpui::test]

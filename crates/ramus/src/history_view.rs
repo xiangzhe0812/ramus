@@ -8,10 +8,10 @@ use git_core::{
     relative_time,
 };
 use gpui::{
-    AnyElement, AppContext, Bounds, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, PathBuilder, Pixels, Point, Render, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, canvas, div, fill, point,
-    prelude::FluentBuilder, px, size, uniform_list,
+    AnyElement, AppContext, Bounds, Context, CursorStyle, DragMoveEvent, EmptyView, Entity,
+    InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels, Point, Render, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, canvas, div,
+    fill, point, prelude::FluentBuilder, px, size, uniform_list,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 
@@ -38,6 +38,16 @@ const LINE_WIDTH: f32 = 1.5;
 const MAX_LABELS: usize = 2;
 /// The commit list's rows, in pixels.
 const COMMIT_ROW_HEIGHT: f32 = 48.;
+/// Narrower than this and a commit's file names become unreadable.
+const MIN_FILES_WIDTH: f32 = 160.;
+/// The diff beside a commit's files keeps at least this much when the files are dragged wide.
+const MIN_COMMIT_DIFF_WIDTH: f32 = 280.;
+/// The strip between a commit's files and its diff that drags.
+const FILES_DIVIDER_WIDTH: f32 = 6.;
+
+/// What is being dragged while the divider beside a commit's files moves. Separate from the
+/// commit list's divider, so dragging one doesn't move the other.
+struct DraggedFilesDivider;
 
 /// A row of the commit list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +60,8 @@ enum Row {
 pub struct HistoryView {
     repo_state: Entity<RepoState>,
     list_width: ListWidth,
+    /// How wide a commit's file list is, beside its diff.
+    files_width: f32,
     filter: Entity<InputState>,
     commits: Vec<CommitInfo>,
     unpushed: HashSet<String>,
@@ -132,6 +144,17 @@ fn graph_cell(row: &GraphRow, lanes: usize, theme: &Theme) -> AnyElement {
     .h_full()
     .flex_none()
     .into_any_element()
+}
+
+/// The file-list width that puts the divider under `pointer_x`, in whole points, kept between
+/// the narrowest readable list and leaving the diff its room. `container_left` and
+/// `container_width` are those of the area holding the files and the diff.
+fn files_width_at(pointer_x: f32, container_left: f32, container_width: f32) -> f32 {
+    let widest =
+        (container_width - FILES_DIVIDER_WIDTH - MIN_COMMIT_DIFF_WIDTH).max(MIN_FILES_WIDTH);
+    (pointer_x - container_left - FILES_DIVIDER_WIDTH / 2.)
+        .round()
+        .clamp(MIN_FILES_WIDTH, widest)
 }
 
 fn paint_graph_row(
@@ -249,6 +272,10 @@ impl HistoryView {
         ];
         let mut this = Self {
             list_width: ListWidth::new(ListPane::History, &repo_state, cx),
+            files_width: repo_state
+                .read(cx)
+                .list_width(ListPane::HistoryFiles)
+                .map_or(ListPane::HistoryFiles.default_width(), |width| width as f32),
             repo_state,
             filter,
             commits: Vec::new(),
@@ -818,12 +845,32 @@ impl HistoryView {
                     .flex_1()
                     .min_h_0()
                     .flex()
+                    .on_drag_move(cx.listener(
+                        |this, event: &DragMoveEvent<DraggedFilesDivider>, _, cx| {
+                            let width = files_width_at(
+                                f32::from(event.event.position.x),
+                                f32::from(event.bounds.left()),
+                                f32::from(event.bounds.size.width),
+                            );
+                            if width != this.files_width {
+                                this.files_width = width;
+                                cx.notify();
+                            }
+                        },
+                    ))
+                    .on_drop(cx.listener(|this, _: &DraggedFilesDivider, _, cx| {
+                        let width = this.files_width as u32;
+                        this.repo_state.update(cx, |state, cx| {
+                            state.set_list_width(ListPane::HistoryFiles, width, cx)
+                        });
+                    }))
                     .child(
                         div()
-                            .w(px(260.))
-                            .flex_none()
-                            .border_r_1()
-                            .border_color(theme.border)
+                            .debug_selector(|| "history-files".into())
+                            .w(px(self.files_width))
+                            // Gives way, down to its narrowest, when the window is narrow.
+                            .flex_shrink_1()
+                            .min_w(px(MIN_FILES_WIDTH))
                             .flex()
                             .flex_col()
                             .child(
@@ -841,7 +888,25 @@ impl HistoryView {
                                         n => format!("{n} changed files"),
                                     }),
                             )
-                            .children(file_rows),
+                            .child(
+                                div()
+                                    .id("history-files-scroll")
+                                    .flex_1()
+                                    .min_h_0()
+                                    .overflow_y_scroll()
+                                    .children(file_rows),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("history-files-divider")
+                            .debug_selector(|| "history-files-divider".into())
+                            .w(px(FILES_DIVIDER_WIDTH))
+                            .flex_none()
+                            .border_l_1()
+                            .border_color(theme.border)
+                            .cursor(CursorStyle::ResizeLeftRight)
+                            .on_drag(DraggedFilesDivider, |_, _, _, cx| cx.new(|_| EmptyView)),
                     )
                     .child(
                         div()
@@ -1136,5 +1201,96 @@ mod tests {
             rows_for(&commits, "alpha", false),
             [Row::Commit(0), Row::Commit(2)]
         );
+    }
+}
+
+#[cfg(test)]
+mod file_list_tests {
+    use std::{fs, process::Command};
+
+    use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
+    use tempfile::TempDir;
+
+    use super::HistoryView;
+    use crate::{
+        pane_split::ListPane, repo_state::RepoState, settings::Settings, testutil::git,
+        theme::Theme,
+    };
+
+    /// History over a repository whose one commit adds `a.txt`, with that commit picked and
+    /// its settings saved to `settings.json` in `dir`.
+    fn history_with_a_commit_picked<'a>(
+        cx: &'a mut TestAppContext,
+        dir: &TempDir,
+    ) -> &'a mut VisualTestContext {
+        let repo = dir.path().join("repo");
+        fs::create_dir(&repo).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        fs::write(repo.join("a.txt"), "a\n").unwrap();
+        git(&repo, &["add", "a.txt"]);
+        git(&repo, &["commit", "-q", "-m", "add a"]);
+        let head = Command::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(&repo)
+            .output()
+            .unwrap();
+        let head = String::from_utf8(head.stdout).unwrap().trim().to_owned();
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            cx.set_global(Theme::dark());
+        });
+        let settings_path = dir.path().join("settings.json");
+        let state = cx.new(|_| RepoState::with_settings(Settings::default(), Some(settings_path)));
+        state.update(cx, |state, cx| state.open(repo, cx));
+        cx.run_until_parked();
+        let (view, cx) = cx.add_window_view(|window, cx| HistoryView::new(state, window, cx));
+        cx.run_until_parked();
+        view.update(cx, |view, cx| view.select_commit(head, cx));
+        cx.run_until_parked();
+        cx
+    }
+
+    fn file_list_width(cx: &mut VisualTestContext) -> f32 {
+        let bounds = cx
+            .debug_bounds("history-files")
+            .expect("the commit's file list is drawn");
+        f32::from(bounds.size.width)
+    }
+
+    fn drag_file_divider(cx: &mut VisualTestContext, by: f32) {
+        let start = cx
+            .debug_bounds("history-files-divider")
+            .expect("the file list's divider is drawn")
+            .center();
+        let end = point(start.x + px(by), start.y);
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(
+            point(start.x + px(by / 2.), start.y),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    async fn dragging_the_file_lists_divider_widens_it_and_remembers_the_width(
+        cx: &mut TestAppContext,
+    ) {
+        let dir = TempDir::new().unwrap();
+        let cx = history_with_a_commit_picked(cx, &dir);
+        let default = ListPane::HistoryFiles.default_width();
+        let commits_before = cx.debug_bounds("history-list").unwrap().size.width;
+        assert_eq!(file_list_width(cx), default);
+
+        drag_file_divider(cx, 80.);
+
+        assert_eq!(file_list_width(cx), default + 80.);
+        let commits_after = cx.debug_bounds("history-list").unwrap().size.width;
+        assert_eq!(commits_after, commits_before, "the commit list stays put");
+        let saved = Settings::load(&dir.path().join("settings.json"));
+        assert_eq!(saved.history_files_width, Some((default + 80.) as u32));
+        assert_eq!(saved.history_list_width, None);
     }
 }

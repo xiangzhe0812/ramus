@@ -23,14 +23,17 @@ pub enum ListPane {
     History,
     Stashes,
     Worktrees,
+    /// The list of a picked commit's files, inside History's detail panel.
+    HistoryFiles,
 }
 
 impl ListPane {
     /// The list's width until the user drags the divider.
-    fn default_width(self) -> f32 {
+    pub fn default_width(self) -> f32 {
         match self {
             ListPane::Changes => 330.,
             ListPane::History | ListPane::Stashes | ListPane::Worktrees => 360.,
+            ListPane::HistoryFiles => 260.,
         }
     }
 
@@ -41,6 +44,7 @@ impl ListPane {
             ListPane::History => "history",
             ListPane::Stashes => "stashes",
             ListPane::Worktrees => "worktrees",
+            ListPane::HistoryFiles => "history-files",
         }
     }
 }
@@ -167,6 +171,7 @@ mod tests {
             ListPane::History => window(cx, |window, cx| HistoryView::new(state, window, cx)),
             ListPane::Stashes => window(cx, |window, cx| StashView::new(state, window, cx)),
             ListPane::Worktrees => window(cx, |window, cx| WorktreesView::new(state, window, cx)),
+            ListPane::HistoryFiles => unreachable!("History's file list is tested in history_view"),
         };
         cx.run_until_parked();
         cx
@@ -187,6 +192,7 @@ mod tests {
             ListPane::History => ("history-list", "history-list-divider"),
             ListPane::Stashes => ("stashes-list", "stashes-list-divider"),
             ListPane::Worktrees => ("worktrees-list", "worktrees-list-divider"),
+            ListPane::HistoryFiles => ("history-files", "history-files-divider"),
         }
     }
 

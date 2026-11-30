@@ -203,6 +203,7 @@ impl RepoState {
             ListPane::History => self.settings.history_list_width,
             ListPane::Stashes => self.settings.stashes_list_width,
             ListPane::Worktrees => self.settings.worktrees_list_width,
+            ListPane::HistoryFiles => self.settings.history_files_width,
         }
     }
 
@@ -222,6 +223,7 @@ impl RepoState {
             ListPane::History => &mut self.settings.history_list_width,
             ListPane::Stashes => &mut self.settings.stashes_list_width,
             ListPane::Worktrees => &mut self.settings.worktrees_list_width,
+            ListPane::HistoryFiles => &mut self.settings.history_files_width,
         }
     }
 
