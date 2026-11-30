@@ -13,7 +13,7 @@ use crate::{
     pane_split::{DraggedDivider, ListPane, ListWidth, PANE_GAP},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::{Tone, abbreviate_home, panel, skeleton_rows, status_tag},
+    ui::{Button, Tone, abbreviate_home, panel, skeleton_rows, status_tag},
 };
 
 /// The Worktrees tab: the repository's other checkouts, opening one, making a new one on
@@ -224,19 +224,6 @@ impl WorktreesView {
         let Some(worktree) = self.selected_worktree(cx) else {
             return message(theme, "Select a worktree");
         };
-        let button = |id: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.border)
-                .cursor_pointer()
-                .hover(|b| b.bg(theme.surface_selected))
-        };
         let state = self.repo_state.read(cx);
         let busy = state.is_busy();
         let is_open = state
@@ -283,28 +270,30 @@ impl WorktreesView {
                     ),
             )
             .child(
-                button("open-worktree")
-                    .bg(theme.accent)
-                    .border_color(theme.accent)
-                    .text_color(theme.accent_text)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .when(is_open || worktree.missing, |b| b.opacity(0.5))
-                    .on_click(cx.listener(|this, _, _, cx| this.open_selected(cx)))
-                    .child(if is_open { "Open here" } else { "Open" }),
+                Button::new(
+                    "open-worktree",
+                    if is_open { "Open here" } else { "Open" },
+                    theme,
+                )
+                .primary()
+                .disabled(is_open || worktree.missing)
+                .on_click(cx.listener(|this, _, _, cx| this.open_selected(cx))),
             )
             .when(!worktree.is_main, |header| {
                 header.child(
-                    button("remove-worktree")
-                        .border_color(theme.error_border)
-                        .text_color(theme.error_text)
-                        .when(confirming, |b| b.bg(theme.error_background))
-                        .when(self.check.is_none() || busy, |b| b.opacity(0.5))
-                        .on_click(cx.listener(|this, _, _, cx| this.remove_selected(cx)))
-                        .child(if confirming {
+                    Button::new(
+                        "remove-worktree",
+                        if confirming {
                             "Click again to remove"
                         } else {
                             "Remove"
-                        }),
+                        },
+                        theme,
+                    )
+                    .danger()
+                    .confirming(confirming)
+                    .disabled(self.check.is_none() || busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.remove_selected(cx))),
                 )
             });
 
@@ -538,22 +527,13 @@ impl Render for WorktreesView {
                                     .child(SharedString::from(hint)),
                             )
                             .child(
-                                div()
-                                    .id("create-worktree")
-                                    .h(px(theme.metrics.control_height))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(px(theme.metrics.radius_md))
-                                    .bg(theme.accent)
-                                    .text_color(theme.accent_text)
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .cursor_pointer()
-                                    .when(!has_repo || busy || typed.is_empty(), |b| b.opacity(0.5))
+                                Button::new("create-worktree", "Create worktree", &theme)
+                                    .primary()
+                                    .full_width()
+                                    .disabled(!has_repo || busy || typed.is_empty())
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.create_now(window, cx)
-                                    }))
-                                    .child("Create worktree"),
+                                    })),
                             ),
                     ),
             )

@@ -3,10 +3,11 @@
 use std::path::Path;
 
 use gpui::{
-    AnyElement, BoxShadow, Div, IntoElement, Keystroke, ParentElement, Rgba, SharedString, Styled,
-    Svg, div, point, px, svg,
+    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, InteractiveElement, IntoElement,
+    Keystroke, ParentElement, RenderOnce, Rgba, SharedString, StatefulInteractiveElement, Styled,
+    Svg, Window, div, point, prelude::FluentBuilder, px, svg,
 };
-use gpui_component::{kbd::Kbd, skeleton::Skeleton, spinner::Spinner, tag::Tag};
+use gpui_component::{Sizable, kbd::Kbd, skeleton::Skeleton, spinner::Spinner, tag::Tag};
 
 use crate::theme::Theme;
 
@@ -38,6 +39,157 @@ pub fn icon(name: &str, size: f32, color: Rgba) -> Svg {
         .size(px(size))
         .flex_none()
         .text_color(color)
+}
+
+/// How a button looks: the one main action of a place, an ordinary one, or one that
+/// throws work away.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ButtonStyle {
+    Primary,
+    Outline,
+    Danger,
+}
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A button in the theme's colours. Disabled or busy, it shows so and ignores clicks.
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    label: SharedString,
+    style: ButtonStyle,
+    disabled: bool,
+    busy: bool,
+    confirming: bool,
+    full_width: bool,
+    selector: Option<&'static str>,
+    on_click: Option<ClickHandler>,
+    theme: Theme,
+}
+
+const BUTTON_PADDING: f32 = 12.;
+const BUTTON_GAP: f32 = 8.;
+
+impl Button {
+    /// An outlined button; `.primary()` or `.danger()` change that.
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, theme: &Theme) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            style: ButtonStyle::Outline,
+            disabled: false,
+            busy: false,
+            confirming: false,
+            full_width: false,
+            selector: None,
+            on_click: None,
+            theme: theme.clone(),
+        }
+    }
+
+    /// The one main action of its place, filled in the accent colour.
+    pub fn primary(mut self) -> Self {
+        self.style = ButtonStyle::Primary;
+        self
+    }
+
+    /// An action that throws work away, in red.
+    pub fn danger(mut self) -> Self {
+        self.style = ButtonStyle::Danger;
+        self
+    }
+
+    /// Greyed out, for when there is nothing for it to do yet.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Shows a spinner while the action it started runs, and can't be clicked again.
+    pub fn busy(mut self, busy: bool) -> Self {
+        self.busy = busy;
+        self
+    }
+
+    /// Filled in red while it waits for the second click that confirms it.
+    pub fn confirming(mut self, confirming: bool) -> Self {
+        self.confirming = confirming;
+        self
+    }
+
+    /// As wide as its container, for the button under a form.
+    pub fn full_width(mut self) -> Self {
+        self.full_width = true;
+        self
+    }
+
+    /// The name tests find the button by.
+    pub fn debug_selector(mut self, selector: &'static str) -> Self {
+        self.selector = Some(selector);
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let theme = self.theme;
+        let enabled = !self.disabled && !self.busy;
+        // A busy button keeps its colours: the click is being acted on, not refused.
+        let (background, text, border) = match (self.style, self.disabled) {
+            (ButtonStyle::Primary, false) => (Some(theme.accent), theme.accent_text, None),
+            (ButtonStyle::Primary, true) => (Some(theme.pill_active), theme.text_muted, None),
+            (ButtonStyle::Outline, false) => (None, theme.text, Some(theme.border)),
+            (ButtonStyle::Danger, false) => (
+                self.confirming.then_some(theme.error_background),
+                theme.error_text,
+                Some(theme.error_border),
+            ),
+            (_, true) => (None, theme.text_muted, Some(theme.border)),
+        };
+        let hover = match self.style {
+            ButtonStyle::Primary => theme.accent_hover,
+            ButtonStyle::Outline => theme.surface_selected,
+            ButtonStyle::Danger => theme.error_background,
+        };
+        div()
+            .id(self.id)
+            .when_some(self.selector, |button, selector| {
+                button.debug_selector(move || selector.to_owned())
+            })
+            .h(px(theme.metrics.control_height))
+            .px(px(BUTTON_PADDING))
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .gap(px(BUTTON_GAP))
+            .when(self.full_width, |button| button.w_full())
+            .rounded(px(theme.metrics.radius_md))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(text)
+            .when_some(background, |button, background| button.bg(background))
+            .when_some(border, |button, border| {
+                button.border_1().border_color(border)
+            })
+            .when(self.busy, |button| {
+                button.child(Spinner::new().small().color(text.into()))
+            })
+            .child(div().truncate().child(self.label))
+            .when(enabled, |button| {
+                button
+                    .cursor_pointer()
+                    .hover(move |button| button.bg(hover))
+                    .when_some(self.on_click, |button, handler| button.on_click(handler))
+            })
+    }
 }
 
 /// What a status tag says about the thing it labels, which picks its colour.
@@ -154,5 +306,68 @@ mod tests {
             abbreviate_home(Path::new("/Users/me/x"), None),
             "/Users/me/x"
         );
+    }
+}
+
+#[cfg(test)]
+mod button_tests {
+    use std::{cell::Cell, rc::Rc};
+
+    use gpui::{Context, IntoElement, ParentElement, Render, Styled, TestAppContext, Window, div};
+
+    use super::Button;
+    use crate::theme::Theme;
+
+    /// A window holding one button that counts its clicks.
+    struct OneButton {
+        disabled: bool,
+        busy: bool,
+        clicks: Rc<Cell<usize>>,
+    }
+
+    impl Render for OneButton {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let clicks = self.clicks.clone();
+            div().size_full().child(
+                Button::new("the-button", "Go", cx.global::<Theme>())
+                    .debug_selector("the-button")
+                    .disabled(self.disabled)
+                    .busy(self.busy)
+                    .on_click(move |_, _, _| clicks.set(clicks.get() + 1)),
+            )
+        }
+    }
+
+    fn clicks_after_one_click(disabled: bool, busy: bool, cx: &mut TestAppContext) -> usize {
+        cx.update(|cx| cx.set_global(Theme::dark()));
+        let clicks = Rc::new(Cell::new(0));
+        let (_, cx) = cx.add_window_view({
+            let clicks = clicks.clone();
+            move |_, _| OneButton {
+                disabled,
+                busy,
+                clicks,
+            }
+        });
+        let bounds = cx.debug_bounds("the-button").expect("the button is drawn");
+
+        cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+
+        clicks.get()
+    }
+
+    #[gpui::test]
+    fn a_button_runs_its_action_when_clicked(cx: &mut TestAppContext) {
+        assert_eq!(clicks_after_one_click(false, false, cx), 1);
+    }
+
+    #[gpui::test]
+    fn a_disabled_button_ignores_clicks(cx: &mut TestAppContext) {
+        assert_eq!(clicks_after_one_click(true, false, cx), 0);
+    }
+
+    #[gpui::test]
+    fn a_busy_button_ignores_clicks(cx: &mut TestAppContext) {
+        assert_eq!(clicks_after_one_click(false, true, cx), 0);
     }
 }

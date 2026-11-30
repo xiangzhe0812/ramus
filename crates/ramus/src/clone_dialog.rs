@@ -3,8 +3,7 @@ use std::path::{Path, PathBuf};
 use gpui::{
     AnyElement, AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, MouseButton, ParentElement, PathPromptOptions, Render,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
-    prelude::FluentBuilder, px,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, px,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 
@@ -14,6 +13,7 @@ use crate::{
     github_repos::{GithubRepo, clone_address, fetch_my_repositories},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
+    ui::Button,
 };
 
 /// The height the repository list may take before it scrolls.
@@ -309,17 +309,6 @@ impl Render for CloneDialog {
         // Only this dialog's own failure belongs here.
         let error = (!busy).then(|| state.error().cloned()).flatten();
 
-        let button = |id: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(20.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .cursor_pointer()
-        };
-
         div()
             .id("clone-dialog")
             .track_focus(&self.focus_handle)
@@ -389,14 +378,8 @@ impl Render for CloneDialog {
                                     })),
                             )
                             .child(
-                                button("choose-folder")
-                                    .h(px(theme.metrics.control_height))
-                                    .px(px(10.))
-                                    .border_1()
-                                    .border_color(theme.border)
-                                    .hover(|b| b.bg(theme.surface_selected))
-                                    .on_click(cx.listener(|this, _, _, cx| this.choose_folder(cx)))
-                                    .child("Choose…"),
+                                Button::new("choose-folder", "Choose…", &theme)
+                                    .on_click(cx.listener(|this, _, _, cx| this.choose_folder(cx))),
                             ),
                     )
                     .children(error.map(|message| {
@@ -423,21 +406,15 @@ impl Render for CloneDialog {
                             .child(SharedString::from(text))
                     }))
                     .child(
-                        button("cancel-clone")
-                            .border_1()
-                            .border_color(theme.border)
-                            .hover(|b| b.bg(theme.surface_selected))
-                            .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
-                            .child("Cancel"),
+                        Button::new("cancel-clone", "Cancel", &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
                     )
                     .child(
-                        button("start-clone")
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .bg(theme.accent)
-                            .text_color(theme.accent_text)
-                            .when(busy || target.is_none(), |b| b.opacity(0.5))
-                            .on_click(cx.listener(|this, _, _, cx| this.start(cx)))
-                            .child("Clone"),
+                        Button::new("start-clone", "Clone", &theme)
+                            .primary()
+                            .disabled(target.is_none())
+                            .busy(busy)
+                            .on_click(cx.listener(|this, _, _, cx| this.start(cx))),
                     ),
             )
     }

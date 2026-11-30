@@ -12,7 +12,7 @@ use crate::{
     diff_view::message,
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::panel,
+    ui::{Button, panel},
 };
 
 /// The file being resolved, as read from disk.
@@ -245,21 +245,9 @@ impl ConflictsView {
                 )
         };
         let pick = |id: (&'static str, usize), label: &'static str, choice: Choice| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.border)
-                .cursor_pointer()
-                .hover(|b| b.bg(theme.surface_selected))
-                .on_click(
-                    cx.listener(move |this, _, window, cx| this.choose(index, choice, window, cx)),
-                )
-                .child(label)
+            Button::new(id, label, theme).on_click(
+                cx.listener(move |this, _, window, cx| this.choose(index, choice, window, cx)),
+            )
         };
         div()
             .flex_none()
@@ -317,20 +305,7 @@ impl ConflictsView {
                 },
             );
         };
-        let button = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.border)
-                .cursor_pointer()
-                .hover(|b| b.bg(theme.surface_selected))
-                .child(label)
-        };
+        let button = |id: &'static str, label: &'static str| Button::new(id, label, theme);
 
         if loaded.text {
             let text = self.editor.read(cx).value().to_string();
@@ -405,11 +380,8 @@ impl ConflictsView {
                                 ))
                                 .child(
                                     button("mark-resolved", "Mark as resolved")
-                                        .bg(theme.accent)
-                                        .border_color(theme.accent)
-                                        .text_color(theme.accent_text)
-                                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                                        .when(!done, |b| b.opacity(0.5))
+                                        .primary()
+                                        .disabled(!done)
                                         .on_click(
                                             cx.listener(|this, _, _, cx| this.mark_resolved(cx)),
                                         ),
@@ -464,7 +436,7 @@ impl ConflictsView {
                             ))
                         })
                         .child(
-                            button("delete-file", "Delete the file").on_click(
+                            button("delete-file", "Delete the file").danger().on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.whole_file(WholeFile::Delete, cx)
                                 }),
@@ -653,28 +625,13 @@ impl Render for ConflictsView {
                     .child(div().flex_1())
                     .when(in_progress.is_some(), |bar| {
                         bar.child(
-                            div()
-                                .id("continue-operation")
-                                .h(px(theme.metrics.control_height))
-                                .px(px(20.))
-                                .flex()
-                                .items_center()
-                                .rounded(px(theme.metrics.radius_md))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .when(can_continue, |b| {
-                                    b.bg(theme.accent)
-                                        .text_color(theme.accent_text)
-                                        .cursor_pointer()
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.repo_state.update(cx, |state, cx| {
-                                                state.continue_operation(cx)
-                                            })
-                                        }))
-                                })
-                                .when(!can_continue, |b| {
-                                    b.bg(theme.border).text_color(theme.text_muted)
-                                })
-                                .child(label),
+                            Button::new("continue-operation", label, &theme)
+                                .primary()
+                                .disabled(!can_continue)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.repo_state
+                                        .update(cx, |state, cx| state.continue_operation(cx))
+                                })),
                         )
                     }),
             )

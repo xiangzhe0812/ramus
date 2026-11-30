@@ -1,11 +1,11 @@
 use gpui::{
     AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Styled, Subscription,
+    Window, div, px,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 
-use crate::{repo_state::RepoState, theme::Theme};
+use crate::{repo_state::RepoState, theme::Theme, ui::Button};
 
 /// Asks for the address of the remote to give a local-only repository.
 pub struct AddRemoteDialog {
@@ -61,16 +61,6 @@ impl Render for AddRemoteDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let ready = !self.url.read(cx).value().trim().is_empty();
-        let button = |id: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(20.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .cursor_pointer()
-        };
         div()
             .id("add-remote")
             .track_focus(&self.focus_handle)
@@ -124,21 +114,14 @@ impl Render for AddRemoteDialog {
                     .border_t_1()
                     .border_color(theme.border)
                     .child(
-                        button("cancel-add-remote")
-                            .border_1()
-                            .border_color(theme.border)
-                            .hover(|b| b.bg(theme.surface_selected))
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
-                            .child("Cancel"),
+                        Button::new("cancel-add-remote", "Cancel", &theme)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
                     )
                     .child(
-                        button("confirm-add-remote")
-                            .bg(theme.accent)
-                            .text_color(theme.accent_text)
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .when(!ready, |b| b.opacity(0.5))
-                            .on_click(cx.listener(|this, _, _, cx| this.add(cx)))
-                            .child("Add remote"),
+                        Button::new("confirm-add-remote", "Add remote", &theme)
+                            .primary()
+                            .disabled(!ready)
+                            .on_click(cx.listener(|this, _, _, cx| this.add(cx))),
                     ),
             )
     }

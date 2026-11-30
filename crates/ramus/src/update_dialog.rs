@@ -2,12 +2,12 @@
 
 use gpui::{
     ClipboardItem, Context, DismissEvent, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    IntoElement, MouseButton, ParentElement, Render, SharedString, Styled, Window, div, px,
 };
 
 use crate::{
     theme::{MONO_FONT, Theme},
+    ui::Button,
     update_check::{INSTALL_COMMAND, Version, release_page},
 };
 
@@ -50,20 +50,7 @@ impl Render for UpdateDialog {
         let theme = cx.global::<Theme>().clone();
         let version = self.version;
 
-        let button = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .cursor_pointer()
-                .border_1()
-                .border_color(theme.border)
-                .hover(|b| b.bg(theme.surface_selected))
-                .child(label)
-        };
+        let button = |id: &'static str, label: &'static str| Button::new(id, label, &theme);
 
         div()
             .id("update")
@@ -130,10 +117,8 @@ impl Render for UpdateDialog {
                                         "Copy command"
                                     },
                                 )
-                                .debug_selector(|| "copy-install-command".into())
-                                .bg(theme.accent)
-                                .text_color(theme.accent_text)
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .debug_selector("copy-install-command")
+                                .primary()
                                 .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
                             )
                             .child(
