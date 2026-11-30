@@ -5,7 +5,8 @@ use gpui::{
 
 use crate::{
     actions::{CloneRepository, OpenRepository},
-    theme::{MONO_FONT, Theme},
+    theme::Theme,
+    ui::key_cap,
 };
 
 /// Shown when no repository is open.
@@ -49,7 +50,7 @@ impl Render for Welcome {
                             .child(action_row(
                                 "open-repository",
                                 "Open a local repository…",
-                                "⌘ O",
+                                "cmd-o",
                                 &theme,
                                 cx.listener(|_, _, window, cx| {
                                     window.dispatch_action(Box::new(OpenRepository), cx)
@@ -58,7 +59,7 @@ impl Render for Welcome {
                             .child(action_row(
                                 "clone-repository",
                                 "Clone a repository…",
-                                "⇧ ⌘ O",
+                                "cmd-shift-o",
                                 &theme,
                                 cx.listener(|_, _, window, cx| {
                                     window.dispatch_action(Box::new(CloneRepository), cx)
@@ -96,15 +97,5 @@ fn action_row(
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .child(label),
         )
-        .child(
-            div()
-                .px(px(6.))
-                .rounded(px(theme.metrics.radius_sm))
-                .border_1()
-                .border_color(theme.border)
-                .font_family(MONO_FONT)
-                .text_size(px(theme.metrics.text_xs))
-                .text_color(theme.text_muted)
-                .child(shortcut),
-        )
+        .child(key_cap(shortcut))
 }

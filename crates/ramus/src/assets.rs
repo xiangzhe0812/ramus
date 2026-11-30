@@ -57,11 +57,15 @@ pub fn fonts() -> Vec<Cow<'static, [u8]>> {
 pub struct Assets;
 
 impl AssetSource for Assets {
+    /// Our own icons first; otherwise the ones gpui-component's widgets draw (spinner,
+    /// alert icons), which `gpui-kit-assets` bundles.
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        Ok(ICONS
+        let ours = ICONS
             .iter()
             .find(|(name, _)| *name == path)
-            .map(|(_, bytes)| Cow::Borrowed(*bytes)))
+            .map(|(_, bytes)| Cow::Borrowed(*bytes));
+        // The component source reports a missing file as an error; for us it is just absent.
+        Ok(ours.or_else(|| gpui_kit_assets::Assets.load(path).ok().flatten()))
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
@@ -84,6 +88,24 @@ mod tests {
             let text = std::str::from_utf8(&bytes).unwrap();
             assert!(text.starts_with("<svg"), "{name}");
         }
+    }
+
+    #[test]
+    fn the_icons_gpui_component_draws_load_too() {
+        for name in ["icons/loader.svg", "icons/info.svg", "icons/circle-x.svg"] {
+            let bytes = Assets.load(name).unwrap().expect(name);
+            assert!(
+                std::str::from_utf8(&bytes).unwrap().contains("<svg"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn our_own_icon_wins_over_the_component_one_of_the_same_name() {
+        let ours = Assets.load("icons/close.svg").unwrap().unwrap();
+
+        assert_eq!(&*ours, include_bytes!("../assets/icons/close.svg"));
     }
 
     #[test]

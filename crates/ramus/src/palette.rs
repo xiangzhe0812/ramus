@@ -39,7 +39,7 @@ pub enum Target {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub label: String,
-    /// The keyboard shortcut for this, if it has one.
+    /// The keyboard shortcut for this, if it has one, as a keystroke (`"cmd-shift-o"`).
     pub shortcut: Option<&'static str>,
     pub target: Target,
 }
@@ -96,18 +96,18 @@ fn starts_with_query(label: &str, query: &str) -> bool {
 fn all_commands(situation: &Situation) -> Vec<Entry> {
     let mut entries = vec![Entry::command(
         "Open repository…",
-        Some("⌘O"),
+        Some("cmd-o"),
         Command::OpenRepository,
     )];
     entries.push(Entry::command(
         "Clone repository…",
-        Some("⇧⌘O"),
+        Some("cmd-shift-o"),
         Command::CloneRepository,
     ));
     if situation.has_recent {
         entries.push(Entry::command(
             "Switch repository…",
-            Some("⌘T"),
+            Some("cmd-t"),
             Command::SwitchRepository,
         ));
     }
@@ -133,32 +133,32 @@ fn all_commands(situation: &Situation) -> Vec<Entry> {
     }
     entries.push(Entry::command(
         "Switch branch…",
-        Some("⌘B"),
+        Some("cmd-b"),
         Command::SwitchBranch,
     ));
     entries.push(Entry::command(
         "Switch worktree…",
-        Some("⇧⌘B"),
+        Some("cmd-shift-b"),
         Command::SwitchWorktree,
     ));
     entries.push(Entry::command(
         "Show changes",
-        Some("⌘1"),
+        Some("cmd-1"),
         Command::ShowChanges,
     ));
     entries.push(Entry::command(
         "Show history",
-        Some("⌘2"),
+        Some("cmd-2"),
         Command::ShowHistory,
     ));
     entries.push(Entry::command(
         "Show stashes",
-        Some("⌘3"),
+        Some("cmd-3"),
         Command::ShowStashes,
     ));
     entries.push(Entry::command(
         "Show worktrees",
-        Some("⌘4"),
+        Some("cmd-4"),
         Command::ShowWorktrees,
     ));
     if let Some(link) = &situation.pull_request {
@@ -195,7 +195,7 @@ fn all_commands(situation: &Situation) -> Vec<Entry> {
     ));
     entries.push(Entry::command(
         "Discard selected changes…",
-        Some("⌘⌫"),
+        Some("cmd-backspace"),
         Command::DiscardSelected,
     ));
     entries
@@ -380,6 +380,18 @@ mod tests {
     }
 
     #[test]
+    fn every_shortcut_shown_is_a_keystroke_that_parses() {
+        let mut s = situation(&[], &[]);
+        s.has_recent = true;
+
+        let all = entries(&s, "");
+
+        for keys in all.iter().filter_map(|entry| entry.shortcut) {
+            assert!(gpui::Keystroke::parse(keys).is_ok(), "{keys:?}");
+        }
+    }
+
+    #[test]
     fn switch_repository_is_offered_once_something_is_remembered() {
         let mut s = situation(&[], &[]);
         s.has_repo = false;
@@ -391,7 +403,7 @@ mod tests {
             .iter()
             .find(|entry| entry.label == "Switch repository…")
             .unwrap();
-        assert_eq!(entry.shortcut, Some("⌘T"));
+        assert_eq!(entry.shortcut, Some("cmd-t"));
         assert_eq!(entry.target, Target::Command(Command::SwitchRepository));
     }
 
@@ -405,7 +417,7 @@ mod tests {
             .unwrap();
         let worktree = &all[branch + 1];
         assert_eq!(worktree.label, "Switch worktree…");
-        assert_eq!(worktree.shortcut, Some("⇧⌘B"));
+        assert_eq!(worktree.shortcut, Some("cmd-shift-b"));
         assert_eq!(worktree.target, Target::Command(Command::SwitchWorktree));
     }
 

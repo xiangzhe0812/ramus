@@ -34,6 +34,7 @@ use crate::{
     tab_bar::{Tab, tab_row},
     theme::{MONO_FONT, Theme, UI_FONT},
     title_bar::{BRANCH_PILL_LEFT, POPOVER_TOP, REPO_PILL_LEFT, TitleBar, WORKTREE_PILL_LEFT},
+    ui::icon,
     update_check::UpdateCheck,
     update_dialog::UpdateDialog,
     welcome::Welcome,
@@ -309,8 +310,9 @@ impl Workspace {
                 .gap(px(12.))
                 .rounded(px(theme.metrics.radius_lg))
                 .border_1()
-                .border_color(theme.border)
-                .bg(theme.surface)
+                .border_color(theme.info.text.alpha(0.35))
+                .bg(theme.info.background)
+                .child(icon("info", 16., theme.info.text))
                 .child(div().flex_1().child(message))
                 .child(
                     action("undo-discard")
@@ -737,6 +739,7 @@ impl Workspace {
                         .flex()
                         .items_center()
                         .gap(px(12.))
+                        .child(icon("circle-x", 16., theme.error_text))
                         .child(
                             div()
                                 .flex_1()
@@ -838,6 +841,7 @@ impl Workspace {
                 .border_color(theme.modified.text)
                 .bg(theme.modified.background)
                 .text_color(theme.modified.text)
+                .child(icon("triangle-alert", 16., theme.modified.text))
                 .child(div().flex_1().min_w_0().truncate().child(text))
                 .child(
                     div()
@@ -880,6 +884,7 @@ impl Workspace {
                 .border_color(theme.modified.text)
                 .bg(theme.modified.background)
                 .text_color(theme.modified.text)
+                .child(icon("triangle-alert", 16., theme.modified.text))
                 .child(
                     div()
                         .flex_1()

@@ -13,7 +13,7 @@ use crate::{
     pane_split::{DraggedDivider, ListPane, ListWidth, PANE_GAP},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::{abbreviate_home, panel},
+    ui::{Tone, abbreviate_home, panel, skeleton_rows, status_tag},
 };
 
 /// The Worktrees tab: the repository's other checkouts, opening one, making a new one on
@@ -404,7 +404,7 @@ impl Render for WorktreesView {
         let list: AnyElement = if !has_repo {
             message(&theme, "No repository open")
         } else if !loaded {
-            message(&theme, "Loading worktrees…")
+            skeleton_rows(4)
         } else {
             div()
                 .id("worktree-list")
@@ -416,15 +416,6 @@ impl Render for WorktreesView {
                     let path = worktree.path.clone();
                     let selected = self.selected.as_ref() == Some(&path);
                     let is_open = open.as_deref() == Some(worktree.path.as_path());
-                    let badge = |text: &'static str| {
-                        div()
-                            .px(px(7.))
-                            .rounded(px(theme.metrics.radius_md))
-                            .bg(theme.pill_active)
-                            .text_size(px(theme.metrics.text_xs))
-                            .text_color(theme.text_muted)
-                            .child(text)
-                    };
                     div()
                         .id(("worktree", ix))
                         .h(px(44.))
@@ -452,10 +443,18 @@ impl Render for WorktreesView {
                                         .font_weight(gpui::FontWeight::MEDIUM)
                                         .child(SharedString::from(title(worktree))),
                                 )
-                                .when(worktree.is_main, |row| row.child(badge("main")))
-                                .when(is_open, |row| row.child(badge("open")))
-                                .when(worktree.locked, |row| row.child(badge("locked")))
-                                .when(worktree.missing, |row| row.child(badge("missing"))),
+                                .when(worktree.is_main, |row| {
+                                    row.child(status_tag("main", Tone::Neutral, &theme))
+                                })
+                                .when(is_open, |row| {
+                                    row.child(status_tag("open", Tone::Good, &theme))
+                                })
+                                .when(worktree.locked, |row| {
+                                    row.child(status_tag("locked", Tone::Caution, &theme))
+                                })
+                                .when(worktree.missing, |row| {
+                                    row.child(status_tag("missing", Tone::Bad, &theme))
+                                }),
                         )
                         .child(
                             div()
@@ -515,16 +514,11 @@ impl Render for WorktreesView {
                                     .font_weight(gpui::FontWeight::MEDIUM)
                                     .child("Worktrees"),
                             )
-                            .child(
-                                div()
-                                    .px(px(9.))
-                                    .py(px(2.))
-                                    .rounded(px(theme.metrics.radius_md))
-                                    .bg(theme.pill_active)
-                                    .text_size(px(theme.metrics.text_sm))
-                                    .text_color(theme.text_muted)
-                                    .child(worktrees.len().to_string()),
-                            ),
+                            .child(status_tag(
+                                worktrees.len().to_string(),
+                                Tone::Neutral,
+                                &theme,
+                            )),
                     )
                     .child(list)
                     .child(
