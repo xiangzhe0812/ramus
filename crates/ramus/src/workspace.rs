@@ -7,12 +7,13 @@ use gpui::{
 use git_core::FailureKind;
 
 use crate::{
+    about_dialog::AboutDialog,
     accounts::AccountsState,
     accounts_view::AccountsView,
     actions::{
-        AddRemote, CloneRepository, DiscardSelected, NewBranchHere, OpenRepository, ShowAccounts,
-        ShowChanges, ShowHistory, ShowStashes, ShowUpdate, ShowWorktrees, ToggleBranches,
-        TogglePalette, ToggleRepositories, ToggleWorktrees,
+        AddRemote, CloneRepository, DiscardSelected, NewBranchHere, OpenRepository, ShowAbout,
+        ShowAccounts, ShowChanges, ShowHistory, ShowStashes, ShowUpdate, ShowWorktrees,
+        ToggleBranches, TogglePalette, ToggleRepositories, ToggleWorktrees,
     },
     add_remote_dialog::AddRemoteDialog,
     branch_popover::BranchPopover,
@@ -64,6 +65,7 @@ enum Modal {
     Accounts(Entity<AccountsView>),
     AddRemote(Entity<AddRemoteDialog>),
     Update(Entity<UpdateDialog>),
+    About(Entity<AboutDialog>),
 }
 
 pub struct Workspace {
@@ -421,6 +423,18 @@ impl Workspace {
         self.show_modal(Modal::Update(dialog), cx);
     }
 
+    /// Ramus → About Ramus: the running version, and the newer one if there is one.
+    fn open_about(&mut self, _: &ShowAbout, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.modal, Some(Modal::About(_))) {
+            return;
+        }
+        self.close_modal(window, cx);
+        let newer = self.update_check.read(cx).available();
+        let dialog = cx.new(|cx| AboutDialog::new(newer, window, cx));
+        self.close_on_dismiss(&dialog, window, cx);
+        self.show_modal(Modal::About(dialog), cx);
+    }
+
     fn open_clone(&mut self, _: &CloneRepository, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.modal, Some(Modal::Clone(_))) {
             return;
@@ -655,6 +669,12 @@ impl Workspace {
             ),
             Modal::Update(dialog) => scrim(
                 "update-backdrop",
+                120.,
+                true,
+                dialog.clone().into_any_element(),
+            ),
+            Modal::About(dialog) => scrim(
+                "about-backdrop",
                 120.,
                 true,
                 dialog.clone().into_any_element(),
@@ -1004,6 +1024,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_clone))
             .on_action(cx.listener(Self::open_accounts))
             .on_action(cx.listener(Self::open_update))
+            .on_action(cx.listener(Self::open_about))
             .on_action(cx.listener(Self::open_add_remote))
             .on_action(cx.listener(Self::new_branch_here))
             .on_action(cx.listener(Self::discard_selected))
@@ -1054,6 +1075,7 @@ impl Workspace {
             Some(Modal::Accounts(_)) => "accounts",
             Some(Modal::AddRemote(_)) => "add-remote",
             Some(Modal::Update(_)) => "update",
+            Some(Modal::About(_)) => "about",
         }
     }
 }
@@ -1144,7 +1166,7 @@ mod tests {
                 check.set_available(Version::parse_tag("v99.0.0"))
             })
         });
-        let openers: [(&str, Opener); 8] = [
+        let openers: [(&str, Opener); 9] = [
             ("clone", |cx| show(cx, CloneRepository)),
             ("repositories", |cx| show(cx, ToggleRepositories)),
             ("branches", |cx| show(cx, ToggleBranches)),
@@ -1153,6 +1175,7 @@ mod tests {
             ("palette", |cx| show(cx, TogglePalette)),
             ("add-remote", |cx| show(cx, AddRemote)),
             ("update", |cx| show(cx, ShowUpdate)),
+            ("about", |cx| show(cx, ShowAbout)),
         ];
         for (first, open_first) in &openers {
             for (second, open_second) in &openers {

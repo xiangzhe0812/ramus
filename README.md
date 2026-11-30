@@ -53,6 +53,7 @@ Not built yet: rebase.
 | Keys | Action |
 | --- | --- |
 | ⌘K | Command palette |
+| ⌘Q / ⌘H / ⌘M | Quit / hide / minimize |
 | ⌘O / ⇧⌘O | Open / clone a repository |
 | ⌘T | Switch repository |
 | ⌘B | Branch switcher |
