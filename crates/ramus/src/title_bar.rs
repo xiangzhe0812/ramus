@@ -352,6 +352,9 @@ impl Render for TitleBar {
             }))
             .children(sync.filter(|_| !running && !detached).map(|action| {
                 let kind = action.kind;
+                // Fetching is routine, so it stays quiet; pulling, pushing or publishing
+                // means something is waiting and gets the bright button.
+                let waiting = kind != SyncKind::Fetch;
                 div()
                     .id("sync")
                     .h(px(theme.metrics.control_height))
@@ -360,9 +363,18 @@ impl Render for TitleBar {
                     .items_center()
                     .gap(px(8.))
                     .rounded(px(theme.metrics.radius_md))
-                    .bg(theme.accent)
-                    .text_color(theme.accent_text)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .when(waiting, |b| {
+                        b.bg(theme.accent)
+                            .text_color(theme.accent_text)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                    })
+                    .when(!waiting, |b| {
+                        b.border_1()
+                            .border_color(theme.border)
+                            .bg(theme.surface)
+                            .text_color(theme.text)
+                            .hover(|b| b.bg(theme.surface_selected))
+                    })
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, keep_click)
                     .on_click(cx.listener(move |this, _, _, cx| {

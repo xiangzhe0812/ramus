@@ -462,6 +462,11 @@ impl Render for StashView {
         let loaded = self.repo_state.read(cx).stashes().is_some();
         let stashes = self.stashes(cx);
         let busy = self.repo_state.read(cx).is_busy();
+        let has_changes = self
+            .repo_state
+            .read(cx)
+            .status()
+            .is_some_and(|status| !status.files.is_empty());
 
         let list: AnyElement = if !has_repo {
             message(&theme, "No repository open")
@@ -471,8 +476,10 @@ impl Render for StashView {
             message(&theme, "No stashes yet")
         } else {
             div()
+                .id("stash-list")
                 .flex_1()
                 .min_h_0()
+                .overflow_y_scroll()
                 .py(px(6.))
                 .children(stashes.iter().map(|stash| {
                     let id = stash.commit.id.clone();
@@ -514,13 +521,22 @@ impl Render for StashView {
                         )
                         .child(
                             div()
+                                .flex()
+                                .gap(px(8.))
                                 .text_size(px(theme.metrics.text_sm))
                                 .text_color(theme.text_muted)
-                                .child(format!(
-                                    "on {} · {}",
-                                    stash.branch,
-                                    relative_time(stash.commit.time, now())
-                                )),
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .child(format!("on {}", stash.branch)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .child(relative_time(stash.commit.time, now())),
+                                ),
                         )
                 }))
                 .into_any_element()
@@ -580,18 +596,32 @@ impl Render for StashView {
                             .child(
                                 div()
                                     .id("stash-changes")
+                                    .debug_selector(|| "stash-changes".into())
                                     .h(px(theme.metrics.control_height))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .rounded(px(theme.metrics.radius_md))
-                                    .bg(theme.accent)
-                                    .text_color(theme.accent_text)
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .cursor_pointer()
-                                    .when(!has_repo || busy, |b| b.opacity(0.5))
-                                    .on_click(cx.listener(|this, _, _, cx| this.stash_now(cx)))
-                                    .child("Stash current changes"),
+                                    // Like Commit: quiet until there is something to stash.
+                                    .when(has_changes, |button| {
+                                        button
+                                            .bg(theme.accent)
+                                            .text_color(theme.accent_text)
+                                            .cursor_pointer()
+                                            .when(busy, |b| b.opacity(0.5))
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| this.stash_now(cx)),
+                                            )
+                                    })
+                                    .when(!has_changes, |button| {
+                                        button.bg(theme.pill_active).text_color(theme.text_muted)
+                                    })
+                                    .child(if has_changes {
+                                        "Stash current changes"
+                                    } else {
+                                        "No changes to stash"
+                                    }),
                             ),
                     ),
             )
@@ -645,6 +675,21 @@ mod tests {
         });
         cx.run_until_parked();
         (state, view, cx)
+    }
+
+    #[gpui::test]
+    fn the_stash_button_does_nothing_on_a_clean_tree(cx: &mut TestAppContext) {
+        let dir = TempDir::new().unwrap();
+        let (state, _view, cx) = open(cx, dir.path());
+        let button = cx
+            .debug_bounds("stash-changes")
+            .expect("the button is drawn");
+
+        cx.simulate_click(button.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+
+        assert_eq!(state.read_with(cx, |s, _| s.error().cloned()), None);
+        assert_eq!(state.read_with(cx, |s, _| s.stashes().unwrap().len()), 2);
     }
 
     #[gpui::test]
