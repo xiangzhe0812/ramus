@@ -1,12 +1,13 @@
 use gpui::{
     ClipboardItem, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, SharedString, Styled,
+    Subscription, Window, div, prelude::FluentBuilder, px,
 };
 
 use crate::{
     accounts::{AccountsState, Flow},
     theme::{MONO_FONT, Theme},
+    ui::Button,
 };
 
 /// The Accounts dialog: who is signed in to GitHub, and the sign-in in progress.
@@ -54,20 +55,7 @@ impl Render for AccountsView {
         let flow = state.flow().clone();
         let page = state.verification_page();
 
-        let button = |id: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .cursor_pointer()
-                .border_1()
-                .border_color(theme.border)
-                .hover(|b| b.bg(theme.surface_selected))
-                .child(label)
-        };
+        let button = |id: &'static str, label: &'static str| Button::new(id, label, &theme);
         let accounts = self.accounts.clone();
 
         let detail = match (&account, &flow) {
@@ -93,9 +81,7 @@ impl Render for AccountsView {
                 })
                 .into_any_element(),
             (None, _) => button("sign-in", "Sign in")
-                .bg(theme.accent)
-                .text_color(theme.accent_text)
-                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .primary()
                 .on_click({
                     let accounts = accounts.clone();
                     move |_, _, cx| accounts.update(cx, |a, cx| a.sign_in(cx))

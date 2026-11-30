@@ -12,7 +12,7 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use crate::{
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::{icon, skeleton_rows},
+    ui::{Button, icon, skeleton_rows},
 };
 
 /// One line of the list: a section title or a branch (an index into the shown branches).
@@ -540,22 +540,12 @@ impl Render for BranchPopover {
                     .gap(px(8.))
                     .when(!self.creating, |footer| {
                         footer.child(
-                            div()
-                                .id("new-branch")
-                                .flex_1()
-                                .h(px(theme.metrics.control_height))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(px(theme.metrics.radius_md))
-                                .bg(theme.accent)
-                                .text_color(theme.accent_text)
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .cursor_pointer()
+                            Button::new("new-branch", "New branch…", &theme)
+                                .primary()
+                                .full_width()
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.start_creating(window, cx)
-                                }))
-                                .child("New branch…"),
+                                })),
                         )
                     })
                     .when(self.creating, |footer| {
@@ -568,19 +558,9 @@ impl Render for BranchPopover {
                                 ),
                             )
                             .child(
-                                div()
-                                    .id("create-branch")
-                                    .h(px(theme.metrics.control_height))
-                                    .px(px(12.))
-                                    .flex()
-                                    .items_center()
-                                    .rounded(px(theme.metrics.radius_md))
-                                    .bg(theme.accent)
-                                    .text_color(theme.accent_text)
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| this.create(cx)))
-                                    .child("Create"),
+                                Button::new("create-branch", "Create", &theme)
+                                    .primary()
+                                    .on_click(cx.listener(|this, _, _, cx| this.create(cx))),
                             )
                     }),
             )

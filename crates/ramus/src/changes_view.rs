@@ -13,8 +13,6 @@ use gpui::{
 };
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 
-use gpui_component::{Sizable, spinner::Spinner};
-
 use crate::{
     actions::{SelectNextFile, SelectPreviousFile, ToggleSelectedFile},
     diff_rows::{HunkAction, HunkControls, LineRef},
@@ -23,7 +21,7 @@ use crate::{
     repo_state::{RepoEvent, RepoState, SyncKind},
     theme::{Badge, MONO_FONT, Theme},
     title_bar::{SyncAction, primary_sync},
-    ui::{Tone, panel, status_tag},
+    ui::{Button, Tone, panel, status_tag},
 };
 
 /// How much of a file (or of all files) is staged for the next commit.
@@ -692,19 +690,9 @@ impl ChangesView {
             .children(deletions.map(|n| Self::pill(format!("−{n}"), theme.deleted, theme)))
             .child(div().flex_1())
             .child(
-                div()
-                    .id("discard-file")
-                    .px(px(10.))
-                    .h(px(theme.metrics.control_height))
-                    .flex()
-                    .items_center()
-                    .rounded(px(theme.metrics.radius_md))
-                    .cursor_pointer()
-                    .text_size(px(theme.metrics.text_sm))
-                    .text_color(theme.deleted.text)
-                    .hover(|button| button.bg(theme.deleted.background))
-                    .on_click(cx.listener(|this, _, _, cx| this.request_discard(cx)))
-                    .child("Discard file…"),
+                Button::new("discard-file", "Discard file…", theme)
+                    .danger()
+                    .on_click(cx.listener(|this, _, _, cx| this.request_discard(cx))),
             )
             .when(whitespace_blocks_hunks, |header| {
                 header.child(
@@ -1088,40 +1076,12 @@ impl Render for ChangesView {
                                 )
                             })
                             .child(
-                                div()
-                                    .id("commit")
-                                    .h(px(theme.metrics.control_height))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(px(theme.metrics.radius_md))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .truncate()
-                                    .px(px(12.))
-                                    .when(can_commit, |button| {
-                                        button
-                                            .bg(theme.accent)
-                                            .text_color(theme.accent_text)
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, _, cx| this.commit(cx)))
-                                    })
-                                    .when(!can_commit && !self.committing, |button| {
-                                        button.bg(theme.pill_active).text_color(theme.text_muted)
-                                    })
-                                    // Stays bright while it works, with a spinner, as the
-                                    // click is being acted on.
-                                    .when(self.committing, |button| {
-                                        button
-                                            .gap(px(8.))
-                                            .bg(theme.accent)
-                                            .text_color(theme.accent_text)
-                                            .child(
-                                                Spinner::new()
-                                                    .small()
-                                                    .color(theme.accent_text.into()),
-                                            )
-                                    })
-                                    .child(commit_label),
+                                Button::new("commit", commit_label, &theme)
+                                    .primary()
+                                    .full_width()
+                                    .disabled(!can_commit && !self.committing)
+                                    .busy(self.committing)
+                                    .on_click(cx.listener(|this, _, _, cx| this.commit(cx))),
                             ),
                     ),
             )

@@ -59,6 +59,8 @@ pub struct Theme {
     pub text_muted: Rgba,
     /// Main buttons, ticked checkboxes and picked options.
     pub accent: Rgba,
+    /// A main button under the pointer.
+    pub accent_hover: Rgba,
     pub accent_text: Rgba,
     /// The focus ring and text selection.
     pub focus: Rgba,
@@ -152,6 +154,7 @@ impl Theme {
             text: rgb(0xe6e8eb),
             text_muted: rgb(0x8a919a),
             accent: rgb(0xe6e8eb),
+            accent_hover: rgb(0xffffff),
             accent_text: rgb(0x0a0c0e),
             focus: rgb(0x3b7be0),
             accent_soft: rgb(0x6aa5ff),
@@ -206,6 +209,7 @@ impl Theme {
             text: rgb(0x1b1d20),
             text_muted: rgb(0x6a7078),
             accent: rgb(0x1b1d20),
+            accent_hover: rgb(0x34373c),
             accent_text: rgb(0xffffff),
             focus: rgb(0x2f6fd6),
             accent_soft: rgb(0x2563c9),
@@ -331,6 +335,11 @@ mod tests {
                 ("muted on background", theme.text_muted, page),
                 ("muted on surface", theme.text_muted, theme.surface),
                 ("button text", theme.accent_text, theme.accent),
+                (
+                    "button text under the pointer",
+                    theme.accent_text,
+                    theme.accent_hover,
+                ),
                 ("link", theme.accent_soft, theme.surface),
                 (
                     "added line",

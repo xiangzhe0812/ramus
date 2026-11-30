@@ -2,11 +2,10 @@
 
 use gpui::{
     Context, DismissEvent, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, px,
+    MouseButton, ParentElement, Render, SharedString, Styled, Window, div, px,
 };
 
-use crate::{actions::ShowUpdate, theme::Theme, update_check::Version};
+use crate::{actions::ShowUpdate, theme::Theme, ui::Button, update_check::Version};
 
 const PROJECT_PAGE: &str = "https://github.com/xiangzhe0812/ramus";
 
@@ -39,20 +38,7 @@ impl Render for AboutDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
 
-        let button = |id: &'static str, label: SharedString| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .cursor_pointer()
-                .border_1()
-                .border_color(theme.border)
-                .hover(|b| b.bg(theme.surface_selected))
-                .child(label)
-        };
+        let button = |id: &'static str, label: SharedString| Button::new(id, label, &theme);
 
         let mut buttons = div().flex().gap(px(8.)).child(
             button("project-page", "GitHub".into()).on_click(|_, _, cx| cx.open_url(PROJECT_PAGE)),
@@ -60,9 +46,7 @@ impl Render for AboutDialog {
         if let Some(newer) = self.newer {
             buttons = buttons.child(
                 button("about-update", format!("Update to {newer}").into())
-                    .bg(theme.accent)
-                    .text_color(theme.accent_text)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .primary()
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowUpdate), cx)),
             );
         }

@@ -13,7 +13,7 @@ use crate::{
     pane_split::{DraggedDivider, ListPane, ListWidth, PANE_GAP},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::{Tone, panel, skeleton_rows, status_tag},
+    ui::{Button, Tone, panel, skeleton_rows, status_tag},
 };
 
 /// The Stashes tab: work set aside, and what is in each stash.
@@ -244,19 +244,6 @@ impl StashView {
         let Some(stash) = self.selected_stash(cx) else {
             return message(theme, "Select a stash to see what it holds");
         };
-        let button = |id: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.border)
-                .cursor_pointer()
-                .hover(|b| b.bg(theme.surface_selected))
-        };
         let confirming = self.confirm_drop.as_ref() == Some(&stash.commit.id);
         let busy = self.repo_state.read(cx).is_busy();
 
@@ -296,32 +283,29 @@ impl StashView {
                     ),
             )
             .child(
-                button("apply-stash")
-                    .when(busy, |b| b.opacity(0.5))
-                    .on_click(cx.listener(|this, _, _, cx| this.apply(false, cx)))
-                    .child("Apply"),
+                Button::new("apply-stash", "Apply", theme)
+                    .disabled(busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.apply(false, cx))),
             )
             .child(
-                button("pop-stash")
-                    .bg(theme.accent)
-                    .border_color(theme.accent)
-                    .text_color(theme.accent_text)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .when(busy, |b| b.opacity(0.5))
-                    .on_click(cx.listener(|this, _, _, cx| this.apply(true, cx)))
-                    .child("Pop"),
+                Button::new("pop-stash", "Pop", theme)
+                    .primary()
+                    .disabled(busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.apply(true, cx))),
             )
             .child(
-                button("drop-stash")
-                    .border_color(theme.error_border)
-                    .text_color(theme.error_text)
-                    .when(confirming, |b| b.bg(theme.error_background))
-                    .on_click(cx.listener(|this, _, _, cx| this.drop_selected(cx)))
-                    .child(if confirming {
+                Button::new(
+                    "drop-stash",
+                    if confirming {
                         "Click again to drop"
                     } else {
                         "Drop"
-                    }),
+                    },
+                    theme,
+                )
+                .danger()
+                .confirming(confirming)
+                .on_click(cx.listener(|this, _, _, cx| this.drop_selected(cx))),
             );
 
         let file_rows: Vec<AnyElement> = self
@@ -596,34 +580,21 @@ impl Render for StashView {
                             .gap(px(8.))
                             .child(Input::new(&self.note).aria_label("Stash message"))
                             .child(
-                                div()
-                                    .id("stash-changes")
-                                    .debug_selector(|| "stash-changes".into())
-                                    .h(px(theme.metrics.control_height))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(px(theme.metrics.radius_md))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    // Like Commit: quiet until there is something to stash.
-                                    .when(has_changes, |button| {
-                                        button
-                                            .bg(theme.accent)
-                                            .text_color(theme.accent_text)
-                                            .cursor_pointer()
-                                            .when(busy, |b| b.opacity(0.5))
-                                            .on_click(
-                                                cx.listener(|this, _, _, cx| this.stash_now(cx)),
-                                            )
-                                    })
-                                    .when(!has_changes, |button| {
-                                        button.bg(theme.pill_active).text_color(theme.text_muted)
-                                    })
-                                    .child(if has_changes {
+                                // Like Commit: quiet until there is something to stash.
+                                Button::new(
+                                    "stash-changes",
+                                    if has_changes {
                                         "Stash current changes"
                                     } else {
                                         "No changes to stash"
-                                    }),
+                                    },
+                                    &theme,
+                                )
+                                .debug_selector("stash-changes")
+                                .primary()
+                                .full_width()
+                                .disabled(!has_changes || busy)
+                                .on_click(cx.listener(|this, _, _, cx| this.stash_now(cx))),
                             ),
                     ),
             )

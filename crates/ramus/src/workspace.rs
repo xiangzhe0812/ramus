@@ -36,7 +36,7 @@ use crate::{
     tab_bar::{Tab, tab_row},
     theme::{MONO_FONT, Theme, UI_FONT},
     title_bar::{BRANCH_PILL_LEFT, POPOVER_TOP, REPO_PILL_LEFT, TitleBar, WORKTREE_PILL_LEFT},
-    ui::icon,
+    ui::{Button, icon},
     update_check::UpdateCheck,
     update_dialog::UpdateDialog,
     welcome::Welcome,
@@ -240,17 +240,6 @@ impl Workspace {
             [one] => one.path.clone(),
             many => format!("{} files", many.len()),
         };
-        let button = |id: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .cursor_pointer()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-        };
         Some(fade_in(
             "discard-backdrop",
             div()
@@ -292,18 +281,16 @@ impl Workspace {
                                 .justify_end()
                                 .gap(px(8.))
                                 .child(
-                                    button("cancel-discard")
-                                        .border_1()
-                                        .border_color(theme.border)
-                                        .on_click(cx.listener(|this, _, _, cx| this.cancel_discard(cx)))
-                                        .child("Cancel"),
+                                    Button::new("cancel-discard", "Cancel", theme)
+                                        .on_click(cx.listener(|this, _, _, cx| this.cancel_discard(cx))),
                                 )
                                 .child(
-                                    button("confirm-discard")
-                                        .bg(theme.deleted.background)
-                                        .text_color(theme.deleted.text)
-                                        .on_click(cx.listener(|this, _, _, cx| this.confirm_discard(cx)))
-                                        .child("Discard"),
+                                    // This dialog is the second step, so the button is
+                                    // already in its confirming red.
+                                    Button::new("confirm-discard", "Discard", theme)
+                                        .danger()
+                                        .confirming(true)
+                                        .on_click(cx.listener(|this, _, _, cx| this.confirm_discard(cx))),
                                 ),
                         ),
                 ),
@@ -313,18 +300,6 @@ impl Workspace {
     /// "Discarded changes to x. Undo", shown until dismissed or replaced.
     fn undo_banner(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let message = self.repo_state.read(cx).last_discard()?.to_owned();
-        let action = |id: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.border)
-                .cursor_pointer()
-        };
         Some(
             div()
                 .mx(px(12.))
@@ -341,24 +316,20 @@ impl Workspace {
                 .child(icon("info", 16., theme.info.text))
                 .child(div().flex_1().child(message))
                 .child(
-                    action("undo-discard")
-                        .bg(theme.accent)
-                        .text_color(theme.accent_text)
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                    Button::new("undo-discard", "Undo", theme)
+                        .primary()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.repo_state
                                 .update(cx, |state, cx| state.undo_discard(cx));
-                        }))
-                        .child("Undo"),
+                        })),
                 )
                 .child(
-                    action("dismiss-discard")
-                        .text_color(theme.text_muted)
-                        .on_click(cx.listener(|this, _, _, cx| {
+                    Button::new("dismiss-discard", "Dismiss", theme).on_click(cx.listener(
+                        |this, _, _, cx| {
                             this.repo_state
                                 .update(cx, |state, cx| state.dismiss_discard(cx));
-                        }))
-                        .child("Dismiss"),
+                        },
+                    )),
                 ),
         )
     }
@@ -928,21 +899,11 @@ impl Workspace {
                         )),
                 )
                 .child(
-                    div()
-                        .id("trust-repository")
-                        .h(px(theme.metrics.control_height))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(theme.metrics.radius_md))
-                        .bg(theme.accent)
-                        .text_color(theme.accent_text)
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .cursor_pointer()
+                    Button::new("trust-repository", "Trust repository", theme)
+                        .primary()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.repo_state.update(cx, |state, cx| state.trust(cx));
-                        }))
-                        .child("Trust repository"),
+                        })),
                 ),
         )
     }

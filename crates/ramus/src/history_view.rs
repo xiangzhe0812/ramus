@@ -22,7 +22,7 @@ use crate::{
     pane_split::{DraggedDivider, ListPane, ListWidth, PANE_GAP},
     repo_state::RepoState,
     theme::{MONO_FONT, Theme},
-    ui::panel,
+    ui::{Button, panel},
 };
 
 /// How many commits are read at a time.
@@ -659,19 +659,6 @@ impl HistoryView {
         let Some(commit) = self.selected_commit().cloned() else {
             return message(theme, "Select a commit to see what it changed");
         };
-        let button = |id: &'static str| {
-            div()
-                .id(id)
-                .h(px(theme.metrics.control_height))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .rounded(px(theme.metrics.radius_md))
-                .border_1()
-                .border_color(theme.border)
-                .cursor_pointer()
-                .hover(|button| button.bg(theme.surface_selected))
-        };
         let (revert, pick, undo) = (commit.clone(), commit.clone(), commit.id.clone());
         let is_newest = self
             .loaded_for
@@ -686,90 +673,82 @@ impl HistoryView {
             self.repo_state.read(cx).in_progress().is_some(),
         );
 
-        let header = div()
-            .flex_none()
-            .px(px(20.))
-            .py(px(16.))
-            .border_b_1()
-            .border_color(theme.border)
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(
-                div()
-                    .text_size(px(theme.metrics.text_lg))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(SharedString::from(commit.subject.clone())),
-            )
-            .when(!commit.body.is_empty(), |column| {
-                column.child(
+        let header =
+            div()
+                .flex_none()
+                .px(px(20.))
+                .py(px(16.))
+                .border_b_1()
+                .border_color(theme.border)
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(
                     div()
-                        .text_color(theme.text_muted)
-                        .child(SharedString::from(commit.body.clone())),
+                        .text_size(px(theme.metrics.text_lg))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(SharedString::from(commit.subject.clone())),
                 )
-            })
-            .child(
-                div()
-                    .mt(px(6.))
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .text_size(px(theme.metrics.text_sm))
-                    .text_color(theme.text_muted)
-                    .child(format!(
-                        "{} · {}",
-                        commit.author,
-                        relative_time(commit.time, now())
-                    ))
-                    .child(
+                .when(!commit.body.is_empty(), |column| {
+                    column.child(
                         div()
-                            .px(px(8.))
-                            .rounded(px(theme.metrics.radius_md))
-                            .bg(theme.pill_active)
-                            .text_color(theme.text)
-                            .font_family(MONO_FONT)
-                            .child(SharedString::from(commit.short_id.clone())),
+                            .text_color(theme.text_muted)
+                            .child(SharedString::from(commit.body.clone())),
                     )
-                    .children(commit.parents.first().map(|parent| {
-                        div().child(format!("Parent {}", &parent[..parent.len().min(7)]))
-                    }))
-                    .child(div().flex_1())
-                    .when(offer == UndoOffer::PushedHint, |row| {
-                        row.child("Pushed · Revert to undo it")
-                    })
-                    .when(offer == UndoOffer::Undo, |row| {
-                        row.child(
-                            button("undo")
+                })
+                .child(
+                    div()
+                        .mt(px(6.))
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .text_size(px(theme.metrics.text_sm))
+                        .text_color(theme.text_muted)
+                        .child(format!(
+                            "{} · {}",
+                            commit.author,
+                            relative_time(commit.time, now())
+                        ))
+                        .child(
+                            div()
+                                .px(px(8.))
+                                .rounded(px(theme.metrics.radius_md))
+                                .bg(theme.pill_active)
                                 .text_color(theme.text)
-                                .on_click(cx.listener(move |this, _, _, cx| {
+                                .font_family(MONO_FONT)
+                                .child(SharedString::from(commit.short_id.clone())),
+                        )
+                        .children(commit.parents.first().map(|parent| {
+                            div().child(format!("Parent {}", &parent[..parent.len().min(7)]))
+                        }))
+                        .child(div().flex_1())
+                        .when(offer == UndoOffer::PushedHint, |row| {
+                            row.child("Pushed · Revert to undo it")
+                        })
+                        .when(offer == UndoOffer::Undo, |row| {
+                            row.child(Button::new("undo", "Undo", theme).on_click(cx.listener(
+                                move |this, _, _, cx| {
                                     let shown = undo.clone();
                                     this.repo_state
                                         .update(cx, |state, cx| state.undo_last_commit(shown, cx));
-                                }))
-                                .child("Undo"),
-                        )
-                    })
-                    .child(
-                        button("revert")
-                            .text_color(theme.text)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                                },
+                            )))
+                        })
+                        .child(Button::new("revert", "Revert", theme).on_click(cx.listener(
+                            move |this, _, _, cx| {
                                 let commit = revert.clone();
                                 this.repo_state
                                     .update(cx, |state, cx| state.revert_commit(commit, cx));
-                            }))
-                            .child("Revert"),
-                    )
-                    .child(
-                        button("cherry-pick")
-                            .text_color(theme.text)
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            },
+                        )))
+                        .child(Button::new("cherry-pick", "Cherry-pick", theme).on_click(
+                            cx.listener(move |this, _, _, cx| {
                                 let commit = pick.clone();
                                 this.repo_state
                                     .update(cx, |state, cx| state.cherry_pick_commit(commit, cx));
-                            }))
-                            .child("Cherry-pick"),
-                    ),
-            );
+                            }),
+                        )),
+                );
 
         let file_rows: Vec<AnyElement> = self
             .files
