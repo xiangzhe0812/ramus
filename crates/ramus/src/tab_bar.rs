@@ -2,8 +2,8 @@
 //! Worktrees. It sends the same actions as ⌘1 to ⌘4.
 
 use gpui::{
-    Action, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    div, prelude::FluentBuilder, px,
+    Action, AnimationExt, InteractiveElement, IntoElement, ParentElement, SpringAnimation,
+    SpringConfig, StatefulInteractiveElement, Styled, div, px,
 };
 
 use crate::{
@@ -23,8 +23,12 @@ pub enum Tab {
 const TAB_ROW_HEIGHT: f32 = 36.;
 /// Matches the space around the panels below.
 const EDGE_GAP: f32 = 12.;
+/// Every tab is this wide, so the line under the active one knows where to go.
+const TAB_WIDTH: f32 = 88.;
 /// The line under the active tab.
 const INDICATOR_HEIGHT: f32 = 2.;
+/// How the line slides to a newly picked tab: quick, with a slight settle.
+const INDICATOR_SPRING: SpringConfig = SpringConfig::new(500., 40., 1.);
 
 /// The tabs, with `active` marked by a line under its name.
 pub fn tab_row(active: Tab, theme: &Theme) -> impl IntoElement {
@@ -34,13 +38,16 @@ pub fn tab_row(active: Tab, theme: &Theme) -> impl IntoElement {
         (Tab::Stashes, "Stashes", Box::new(ShowStashes)),
         (Tab::Worktrees, "Worktrees", Box::new(ShowWorktrees)),
     ];
+    let active_index = tabs
+        .iter()
+        .position(|(tab, _, _)| *tab == active)
+        .unwrap_or_default();
     div()
         .h(px(TAB_ROW_HEIGHT))
         .flex_none()
+        .relative()
         .flex()
-        .items_end()
-        .gap(px(20.))
-        .px(px(EDGE_GAP + 4.))
+        .px(px(EDGE_GAP))
         .mb(px(EDGE_GAP))
         .border_b_1()
         .border_color(theme.border)
@@ -49,33 +56,41 @@ pub fn tab_row(active: Tab, theme: &Theme) -> impl IntoElement {
             div()
                 .id(label)
                 .debug_selector(move || format!("tab-{label}"))
+                .w(px(TAB_WIDTH))
                 .h_full()
                 .flex()
-                .flex_col()
-                .justify_end()
+                .items_end()
+                .justify_center()
+                .pb(px(8. + INDICATOR_HEIGHT))
                 .cursor_pointer()
                 .text_color(if is_active {
                     theme.text
                 } else {
                     theme.text_muted
                 })
+                .font_weight(if is_active {
+                    gpui::FontWeight::SEMIBOLD
+                } else {
+                    gpui::FontWeight::MEDIUM
+                })
                 .hover(|tab| tab.text_color(theme.text))
                 .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
-                .child(
-                    div()
-                        .pb(px(8.))
-                        .font_weight(if is_active {
-                            gpui::FontWeight::SEMIBOLD
-                        } else {
-                            gpui::FontWeight::MEDIUM
-                        })
-                        .child(label),
-                )
-                .child(
-                    div()
-                        .h(px(INDICATOR_HEIGHT))
-                        .rounded_t(px(INDICATOR_HEIGHT))
-                        .when(is_active, |line| line.bg(theme.text)),
-                )
+                .child(label)
         }))
+        .child(
+            div()
+                .debug_selector(|| "tab-indicator".into())
+                .absolute()
+                .bottom_0()
+                .w(px(TAB_WIDTH))
+                .h(px(INDICATOR_HEIGHT))
+                .rounded_t(px(INDICATOR_HEIGHT))
+                .bg(theme.text)
+                .with_spring(
+                    "tab-indicator",
+                    SpringAnimation::new(INDICATOR_SPRING)
+                        .to(px(EDGE_GAP + active_index as f32 * TAB_WIDTH)),
+                    |line, left| line.left(left),
+                ),
+        )
 }

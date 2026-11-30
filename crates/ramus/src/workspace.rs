@@ -1,7 +1,9 @@
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    Animation, AnimationExt, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, ease_out_quint, prelude::FluentBuilder, px,
 };
 
 use git_core::FailureKind;
@@ -65,6 +67,29 @@ enum Modal {
     AddRemote(Entity<AddRemoteDialog>),
     Update(Entity<UpdateDialog>),
     About(Entity<AboutDialog>),
+}
+
+/// How long a dialog or popover takes to appear.
+const APPEAR_DURATION: Duration = Duration::from_millis(180);
+/// How far a dialog or popover rises as it appears.
+const APPEAR_RISE: f32 = 6.;
+
+/// An overlay that fades in, rather than snapping on.
+fn fade_in<E: Styled + IntoElement + 'static>(id: &'static str, overlay: E) -> impl IntoElement {
+    overlay.with_animation(
+        id,
+        Animation::new(APPEAR_DURATION).with_easing(ease_out_quint()),
+        |overlay, shown| overlay.opacity(shown),
+    )
+}
+
+/// A dialog or popover that rises the last few pixels into place as its overlay fades in.
+fn rise_in(id: &'static str, content: impl IntoElement) -> impl IntoElement {
+    div().child(content).with_animation(
+        id,
+        Animation::new(APPEAR_DURATION).with_easing(ease_out_quint()),
+        |content, shown| content.mt(px(APPEAR_RISE * (1. - shown))),
+    )
 }
 
 pub struct Workspace {
@@ -226,7 +251,8 @@ impl Workspace {
                 .cursor_pointer()
                 .font_weight(gpui::FontWeight::SEMIBOLD)
         };
-        Some(
+        Some(fade_in(
+            "discard-backdrop",
             div()
                 .id("discard-backdrop")
                 .absolute()
@@ -281,7 +307,7 @@ impl Workspace {
                                 ),
                         ),
                 ),
-        )
+        ))
     }
 
     /// "Discarded changes to x. Undo", shown until dismissed or replaced.
@@ -585,7 +611,7 @@ impl Workspace {
         // losing a half-typed address to a stray click would be worse than a closed dialog.
         let scrim =
             |id: &'static str, top: f32, dismiss_on_outside_click: bool, child: AnyElement| {
-                div()
+                let overlay = div()
                     .id(id)
                     .absolute()
                     .inset_0()
@@ -606,13 +632,13 @@ impl Workspace {
                             cx.stop_propagation();
                         }),
                     )
-                    .child(child)
-                    .into_any_element()
+                    .child(rise_in("dialog-rise", child));
+                fade_in(id, overlay).into_any_element()
             };
         // A popover hangs under its title-bar button on a clear layer: a click anywhere
         // else closes it.
         let under_pill = |left: f32, popover: gpui::AnyView| {
-            div()
+            let overlay = div()
                 .id("popover-backdrop")
                 .absolute()
                 .inset_0()
@@ -630,9 +656,9 @@ impl Workspace {
                         .absolute()
                         .top(px(POPOVER_TOP))
                         .left(px(left))
-                        .child(popover),
-                )
-                .into_any_element()
+                        .child(rise_in("popover-rise", popover)),
+                );
+            fade_in("popover-backdrop", overlay).into_any_element()
         };
         match modal {
             Modal::Repositories(popover) => under_pill(REPO_PILL_LEFT, popover.clone().into()),
@@ -1211,6 +1237,46 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(workspace.read_with(cx, |w, _| w.tab), Tab::History);
+    }
+
+    #[gpui::test]
+    fn a_dialog_rises_into_the_place_it_settles_in(cx: &mut TestAppContext) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (_workspace, cx) = open(cx, dir.path());
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        show(cx, ShowAbout);
+        let settled = cx.debug_bounds("about-version").expect("About is open");
+        show(cx, ShowAbout);
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+
+        show(cx, ShowAbout);
+        let appearing = cx.debug_bounds("about-version").expect("About is open");
+        cx.executor().advance_clock(APPEAR_DURATION * 2);
+        cx.update(|window, _| window.refresh());
+
+        assert!(appearing.top() > settled.top(), "it starts a little lower");
+        let landed = cx.debug_bounds("about-version").expect("About is open");
+        assert_eq!(landed.top(), settled.top());
+    }
+
+    #[gpui::test]
+    fn the_tab_underline_moves_under_the_tab_clicked(cx: &mut TestAppContext) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (_workspace, cx) = open(cx, dir.path());
+        // With Reduce motion on, the line lands at once rather than sliding there.
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        let history = cx
+            .debug_bounds("tab-History")
+            .expect("the History tab is drawn");
+
+        cx.simulate_click(history.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+
+        let line = cx
+            .debug_bounds("tab-indicator")
+            .expect("the underline is drawn");
+        assert_eq!(line.left(), history.left());
+        assert_eq!(line.size.width, history.size.width);
     }
 
     #[gpui::test]
