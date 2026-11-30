@@ -1,7 +1,9 @@
+mod about_dialog;
 mod accounts;
 mod accounts_view;
 mod actions;
 mod add_remote_dialog;
+mod app_menu;
 mod assets;
 mod branch_popover;
 mod changes_view;
@@ -104,6 +106,7 @@ fn main() {
                 KeyBinding::new("up", SelectPreviousFile, Some("ChangesList")),
                 KeyBinding::new("space", ToggleSelectedFile, Some("ChangesList")),
             ]);
+            app_menu::install(cx);
 
             let repo_state = cx.new(|_| RepoState::persistent());
             let argument = repository_argument(std::env::args_os().skip(1));

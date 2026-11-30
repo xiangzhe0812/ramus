@@ -20,6 +20,13 @@ actions!(
         ShowAccounts,
         AddRemote,
         NewBranchHere,
-        ShowUpdate
+        ShowUpdate,
+        ShowAbout,
+        Quit,
+        Hide,
+        HideOthers,
+        ShowAll,
+        Minimize,
+        Zoom
     ]
 );
