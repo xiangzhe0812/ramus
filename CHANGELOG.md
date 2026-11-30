@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/xiangzhe0812/ramus/compare/v0.6.0...v0.7.0) (2026-11-30)
+
+
+### New
+
+* a macOS menu bar with About Ramus, and ⌘Q, ⌘H and ⌘M work ([#22](https://github.com/xiangzhe0812/ramus/issues/22)) ([0aaa028](https://github.com/xiangzhe0812/ramus/commit/0aaa02830c06e56674da47206cf2b8f5aef19f43))
+* drag to resize the History, Stashes and Worktrees lists too; each tab remembers its width ([#23](https://github.com/xiangzhe0812/ramus/issues/23)) ([db6a647](https://github.com/xiangzhe0812/ramus/commit/db6a647f9661020cfcb29a5de5df6dd74be4f5e4))
+
 ## [0.6.0](https://github.com/xiangzhe0812/ramus/compare/v0.5.1...v0.6.0) (2026-11-30)
 
 
