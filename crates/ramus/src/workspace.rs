@@ -38,7 +38,8 @@ use crate::{
     title_bar::{BRANCH_PILL_LEFT, POPOVER_TOP, REPO_PILL_LEFT, TitleBar, WORKTREE_PILL_LEFT},
     ui::{Button, icon},
     update_check::UpdateCheck,
-    update_dialog::UpdateDialog,
+    update_dialog::{Installer, UpdateDialog},
+    update_install::installed_app,
     welcome::Welcome,
     worktree_popover::WorktreePopover,
     worktrees_view::WorktreesView,
@@ -422,7 +423,7 @@ impl Workspace {
         self.show_modal(Modal::Accounts(view), cx);
     }
 
-    /// How to install the newer release, when there is one.
+    /// Installing the newer release, when there is one.
     fn open_update(&mut self, _: &ShowUpdate, window: &mut Window, cx: &mut Context<Self>) {
         let Some(version) = self.update_check.read(cx).available() else {
             return;
@@ -431,7 +432,11 @@ impl Workspace {
             return;
         }
         self.close_modal(window, cx);
-        let dialog = cx.new(|cx| UpdateDialog::new(version, window, cx));
+        let installer = installed_app().map(|app| Installer {
+            endpoints: self.update_check.read(cx).endpoints().clone(),
+            app,
+        });
+        let dialog = cx.new(|cx| UpdateDialog::new(version, installer, window, cx));
         self.close_on_dismiss(&dialog, window, cx);
         self.show_modal(Modal::Update(dialog), cx);
     }

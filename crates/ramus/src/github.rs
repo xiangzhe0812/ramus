@@ -194,7 +194,8 @@ pub mod fake {
 
     type Replies = Arc<Mutex<Vec<(String, Vec<String>)>>>;
 
-    /// Canned replies per path, consumed in order; the last one repeats.
+    /// Canned replies per path, consumed in order; the last one repeats. A reply of
+    /// `REDIRECT <url>` redirects there, and `STATUS <code>` answers with that status.
     #[derive(Clone, Default)]
     pub struct Fake {
         replies: Replies,
@@ -263,6 +264,13 @@ pub mod fake {
                             let _ = write!(
                                 stream,
                                 "HTTP/1.1 302 Found\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            );
+                            return;
+                        }
+                        if let Some(status) = body.strip_prefix("STATUS ") {
+                            let _ = write!(
+                                stream,
+                                "HTTP/1.1 {status} Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                             );
                             return;
                         }

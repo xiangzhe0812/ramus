@@ -407,7 +407,7 @@ impl Render for TitleBar {
                 )
             })
             .children(update.map(|version| {
-                // Shows how to install it; installing stays in the user's hands.
+                // Opens the dialog that installs it; nothing is downloaded until the user asks.
                 Button::new("update", format!("Update · {version}"), &theme)
                     .primary()
                     .stops_window_drag()

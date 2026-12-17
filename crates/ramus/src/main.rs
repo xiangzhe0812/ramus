@@ -35,6 +35,7 @@ mod title_bar;
 mod ui;
 mod update_check;
 mod update_dialog;
+mod update_install;
 mod welcome;
 mod workspace;
 mod worktree_popover;
