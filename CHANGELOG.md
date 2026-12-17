@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/xiangzhe0812/ramus/compare/v0.9.0...v0.10.0) (2026-12-17)
+
+
+### New
+
+* About says whether Ramus is up to date ([#35](https://github.com/xiangzhe0812/ramus/issues/35)) ([b1fa558](https://github.com/xiangzhe0812/ramus/commit/b1fa558505da747fc2137a26cebebe2b5317e97c))
+
 ## [0.9.0](https://github.com/xiangzhe0812/ramus/compare/v0.8.0...v0.9.0) (2026-12-17)
 
 
