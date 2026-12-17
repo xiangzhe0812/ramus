@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/xiangzhe0812/ramus/compare/v0.8.0...v0.9.0) (2026-12-17)
+
+
+### New
+
+* install a newer release from inside the app ([#33](https://github.com/xiangzhe0812/ramus/issues/33)) ([7d95ef9](https://github.com/xiangzhe0812/ramus/commit/7d95ef97275325e9914c7fcf1491d14567cbbdef))
+
+
+### Fixes
+
+* the sync button keeps its width while a fetch, pull or push runs ([#32](https://github.com/xiangzhe0812/ramus/issues/32)) ([b8fef72](https://github.com/xiangzhe0812/ramus/commit/b8fef72fade7d0a57764865c3fd69b4f53b59b4f))
+
 ## [0.8.0](https://github.com/xiangzhe0812/ramus/compare/v0.7.0...v0.8.0) (2026-11-30)
 
 
