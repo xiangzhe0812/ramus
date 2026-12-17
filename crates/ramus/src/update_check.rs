@@ -1,6 +1,6 @@
 //! Finding out whether a newer Ramus release is out, so the title bar can say so. Only a
-//! version number is read; nothing is downloaded or installed. The user installs it with
-//! [`INSTALL_COMMAND`].
+//! version number is read here; installing happens when the user asks, in the update
+//! dialog (`update_install`), or with [`INSTALL_COMMAND`].
 
 use std::{
     fmt,
@@ -83,6 +83,11 @@ impl UpdateCheck {
                 cx.background_executor().timer(WAKE_EVERY).await;
             }
         }));
+    }
+
+    /// Where releases are looked up, and downloaded from.
+    pub fn endpoints(&self) -> &Endpoints {
+        &self.endpoints
     }
 
     /// The newer release, if one is out.

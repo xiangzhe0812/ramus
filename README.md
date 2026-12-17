@@ -41,10 +41,14 @@ repository is allowed to run on your machine.
 - **Light and dark:** Ramus follows macOS's appearance, switching when macOS does. To pick
   one regardless, choose "Appearance: Light", "Appearance: Dark" or "Appearance: Match macOS"
   in the command palette; the choice is remembered.
-- **Update notice:** once a day Ramus asks GitHub for the latest release, and when it is newer
-  an "Update · vX.Y.Z" pill appears in the title bar. Clicking it shows the install command
-  (see [Install](#install)) with a Copy button and a link to the release notes. Ramus never
-  downloads or installs anything itself.
+- **Updates:** once a day Ramus asks GitHub for the latest release, and when it is newer an
+  "Update · vX.Y.Z" pill appears in the title bar. Clicking it opens a dialog with
+  **Install and restart**: Ramus downloads the release's disk image, checks it against the
+  release's SHA-256 checksum, puts the new app in place of the old one and reopens. Nothing is
+  downloaded until you click. The checksum catches a broken download, not a tampered release:
+  it is the same trust as the install command below. A copy Ramus can't replace (one in a
+  folder you can't write to, or a `cargo run` build) shows only the install command (see
+  [Install](#install)).
 
 Not built yet: rebase.
 
@@ -87,8 +91,9 @@ itself uses your normal credential helpers and `ssh-agent`.
 
 ## Install
 
-Ramus runs on Apple Silicon Macs with macOS 13 or later. To install it, or to update to the
-latest release, run this in Terminal (quit Ramus first when updating):
+Ramus runs on Apple Silicon Macs with macOS 13 or later. To install it, run this in Terminal.
+Once it is installed, Ramus updates itself from its Update pill; the same command also updates
+it (quit Ramus first).
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/xiangzhe0812/ramus/main/packaging/macos/install.sh | sh
