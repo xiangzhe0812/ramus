@@ -1,6 +1,6 @@
 use git_core::{Head, RepoStatus};
 use gpui::{
-    App, Context, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    App, ClickEvent, Context, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, px,
 };
@@ -340,48 +340,24 @@ impl Render for TitleBar {
             .child(div().flex_1())
             .children(operation.map(|label| {
                 // While something runs, the button shows it, and clicking it cancels.
-                div()
-                    .id("sync-progress")
-                    .h(px(theme.metrics.control_height))
-                    .min_w(px(200.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .rounded(px(theme.metrics.radius_md))
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.pill_active)
-                    .text_color(theme.text)
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .on_mouse_down(MouseButton::Left, keep_click)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.repo_state
-                            .update(cx, |state, cx| state.cancel_sync(cx))
-                    }))
-                    .child(Spinner::new().small().color(theme.text_muted.into()))
-                    .child(div().flex_1().child(label))
-                    .child(
-                        div()
-                            .text_size(px(theme.metrics.text_xs))
-                            .font_weight(gpui::FontWeight::NORMAL)
-                            .text_color(theme.text_muted)
-                            .child("Cancel"),
-                    )
+                let repo_state = self.repo_state.clone();
+                sync_progress(label, &theme, move |_, _, cx| {
+                    repo_state.update(cx, |state, cx| state.cancel_sync(cx))
+                })
             }))
             .children(sync.filter(|_| !running && !detached).map(|action| {
                 let kind = action.kind;
                 // Fetching is routine, so it stays quiet; pulling, pushing or publishing
                 // means something is waiting and gets the bright button.
                 let waiting = kind != SyncKind::Fetch;
-                Button::new("sync", action.label, &theme)
-                    .when(waiting, |button| button.primary())
-                    .count(action.count)
-                    .stops_window_drag()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.repo_state.update(cx, |state, cx| state.sync(kind, cx))
-                    }))
+                let repo_state = self.repo_state.clone();
+                sync_button(
+                    action.label,
+                    action.count,
+                    waiting,
+                    &theme,
+                    move |_, _, cx| repo_state.update(cx, |state, cx| state.sync(kind, cx)),
+                )
             }))
             .when(detached && !running, |bar| {
                 // New commits here would be unreachable once HEAD moves on.
@@ -436,6 +412,63 @@ impl Render for TitleBar {
                     .child(icon("search", 16., theme.text_muted)),
             )
     }
+}
+
+/// How wide the sync button is, idle or running, so the bar doesn't shift when it starts.
+/// Fits the widest thing the running pill says: "Fetching… 100%" and Cancel.
+const SYNC_WIDTH: f32 = 196.;
+
+/// The button that fetches, pulls, pushes or publishes.
+fn sync_button(
+    label: String,
+    count: Option<u32>,
+    waiting: bool,
+    theme: &Theme,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div().w(px(SYNC_WIDTH)).flex_none().child(
+        Button::new("sync", label, theme)
+            .when(waiting, |button| button.primary())
+            .count(count)
+            .full_width()
+            .stops_window_drag()
+            .on_click(on_click),
+    )
+}
+
+/// What the sync button shows while its fetch, pull or push runs; clicking it cancels.
+fn sync_progress(
+    label: String,
+    theme: &Theme,
+    on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id("sync-progress")
+        .h(px(theme.metrics.control_height))
+        .w(px(SYNC_WIDTH))
+        .flex_none()
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .rounded(px(theme.metrics.radius_md))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.pill_active)
+        .text_color(theme.text)
+        .font_weight(gpui::FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, keep_click)
+        .on_click(on_cancel)
+        .child(Spinner::new().small().color(theme.text_muted.into()))
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(
+            div()
+                .text_size(px(theme.metrics.text_xs))
+                .font_weight(gpui::FontWeight::NORMAL)
+                .text_color(theme.text_muted)
+                .child("Cancel"),
+        )
 }
 
 #[cfg(test)]
@@ -514,6 +547,42 @@ mod tests {
             primary_sync(&status(None, 0, 0, false, main_branch())),
             None
         );
+    }
+
+    /// The sync button, idle, above the pill that takes its place while it runs.
+    struct IdleAndRunning;
+
+    impl Render for IdleAndRunning {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let theme = cx.global::<Theme>().clone();
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(div().debug_selector(|| "idle".into()).child(sync_button(
+                    "Fetch origin".into(),
+                    None,
+                    false,
+                    &theme,
+                    |_, _, _| {},
+                )))
+                .child(
+                    div()
+                        .debug_selector(|| "running".into())
+                        .child(sync_progress("Fetching… 100%".into(), &theme, |_, _, _| {})),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn the_sync_button_keeps_its_width_while_it_runs(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::dark()));
+        let (_, cx) = cx.add_window_view(|_, _| IdleAndRunning);
+
+        let idle = cx.debug_bounds("idle").expect("the button is drawn");
+        let running = cx.debug_bounds("running").expect("the pill is drawn");
+
+        assert_eq!(idle.size.width, running.size.width);
     }
 
     #[test]
