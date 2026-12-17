@@ -27,10 +27,27 @@ const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// single day-long timer could take several days on a laptop; short ones catch up.
 const WAKE_EVERY: Duration = Duration::from_secs(60 * 60);
 
+/// What the update check knows, for About to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateStatus {
+    /// Asking GitHub, with no answer yet.
+    Checking,
+    /// GitHub's newest release is this one, or older.
+    UpToDate,
+    /// This newer release is out.
+    Newer(Version),
+    /// GitHub hasn't answered any check yet (offline, say).
+    CouldNotCheck,
+}
+
 /// Whether a newer release is out. Checks at launch, once `start`ed, then every day.
 pub struct UpdateCheck {
     endpoints: Endpoints,
     available: Option<Version>,
+    /// GitHub has answered at least once, so `available` is an answer, not a blank.
+    answered: bool,
+    /// A request to GitHub is on its way.
+    checking: bool,
     /// When GitHub was last asked, by the wall clock.
     last_attempt: Option<SystemTime>,
     _task: Option<Task<()>>,
@@ -42,6 +59,8 @@ impl UpdateCheck {
         Self {
             endpoints,
             available: None,
+            answered: false,
+            checking: false,
             last_attempt: None,
             _task: None,
         }
@@ -58,6 +77,7 @@ impl UpdateCheck {
                     let is_due = due(this.last_attempt, now);
                     if is_due {
                         this.last_attempt = Some(now);
+                        this.checking = true;
                     }
                     is_due
                 }) else {
@@ -69,12 +89,16 @@ impl UpdateCheck {
                         .background_executor()
                         .spawn(async move { fetch_latest_tag(&endpoints) })
                         .await;
-                    let alive = this.update(cx, |this, cx| match latest {
-                        Ok(tag) => {
-                            this.available = newer_release(&tag, Version::current());
-                            cx.notify();
+                    let alive = this.update(cx, |this, cx| {
+                        this.checking = false;
+                        match latest {
+                            Ok(tag) => {
+                                this.available = newer_release(&tag, Version::current());
+                                this.answered = true;
+                            }
+                            Err(error) => eprintln!("[update check] {error}"),
                         }
-                        Err(error) => eprintln!("[update check] {error}"),
+                        cx.notify();
                     });
                     if alive.is_err() {
                         break;
@@ -95,9 +119,30 @@ impl UpdateCheck {
         self.available
     }
 
+    /// Where the check stands. The last answer stands while a later check runs or fails.
+    pub fn status(&self) -> UpdateStatus {
+        match (self.available, self.answered, self.checking) {
+            (Some(version), _, _) => UpdateStatus::Newer(version),
+            (None, true, _) => UpdateStatus::UpToDate,
+            (None, false, true) => UpdateStatus::Checking,
+            (None, false, false) => UpdateStatus::CouldNotCheck,
+        }
+    }
+
     #[cfg(test)]
     pub fn set_available(&mut self, version: Option<Version>) {
         self.available = version;
+        self.answered = true;
+    }
+
+    #[cfg(test)]
+    pub fn set_status(&mut self, status: UpdateStatus) {
+        (self.available, self.answered, self.checking) = match status {
+            UpdateStatus::Checking => (None, false, true),
+            UpdateStatus::UpToDate => (None, true, false),
+            UpdateStatus::Newer(version) => (Some(version), true, false),
+            UpdateStatus::CouldNotCheck => (None, false, false),
+        };
     }
 }
 
@@ -255,6 +300,52 @@ mod tests {
 
         let available = check.read_with(cx, |check, _| check.available());
         assert_eq!(available, Version::parse_tag("v999.0.0"));
+    }
+
+    #[gpui::test]
+    async fn the_same_release_on_github_means_up_to_date(cx: &mut TestAppContext) {
+        let fake = Fake::default().reply(LATEST, &[r#"{"tag_name":"v0.0.1"}"#]);
+
+        let check = started_check(cx, &fake);
+
+        let status = check.read_with(cx, |check, _| check.status());
+        assert_eq!(status, UpdateStatus::UpToDate);
+    }
+
+    #[gpui::test]
+    async fn a_newer_release_on_github_is_the_status(cx: &mut TestAppContext) {
+        let fake = Fake::default().reply(LATEST, &[r#"{"tag_name":"v999.0.0"}"#]);
+
+        let check = started_check(cx, &fake);
+
+        let status = check.read_with(cx, |check, _| check.status());
+        assert_eq!(
+            status,
+            UpdateStatus::Newer(Version::parse_tag("v999.0.0").unwrap())
+        );
+    }
+
+    #[gpui::test]
+    async fn a_check_github_did_not_answer_says_so(cx: &mut TestAppContext) {
+        let fake = Fake::default();
+
+        let check = started_check(cx, &fake);
+
+        let status = check.read_with(cx, |check, _| check.status());
+        assert_eq!(status, UpdateStatus::CouldNotCheck);
+    }
+
+    #[gpui::test]
+    async fn a_check_waiting_for_github_is_checking(cx: &mut TestAppContext) {
+        let check = cx.new(|_| UpdateCheck::new(Endpoints::default()));
+
+        check.update(cx, |check, cx| {
+            check.checking = true;
+            cx.notify()
+        });
+
+        let status = check.read_with(cx, |check, _| check.status());
+        assert_eq!(status, UpdateStatus::Checking);
     }
 
     #[gpui::test]

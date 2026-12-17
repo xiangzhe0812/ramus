@@ -441,14 +441,14 @@ impl Workspace {
         self.show_modal(Modal::Update(dialog), cx);
     }
 
-    /// Ramus → About Ramus: the running version, and the newer one if there is one.
+    /// Ramus → About Ramus: the running version, and whether it is up to date.
     fn open_about(&mut self, _: &ShowAbout, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.modal, Some(Modal::About(_))) {
             return;
         }
         self.close_modal(window, cx);
-        let newer = self.update_check.read(cx).available();
-        let dialog = cx.new(|cx| AboutDialog::new(newer, window, cx));
+        let update_check = self.update_check.clone();
+        let dialog = cx.new(|cx| AboutDialog::new(update_check, window, cx));
         self.close_on_dismiss(&dialog, window, cx);
         self.show_modal(Modal::About(dialog), cx);
     }
